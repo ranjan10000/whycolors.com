@@ -1,50 +1,52 @@
-// app/sitemap-palettes.xml/route.ts
+
 import { getPalettePageColors } from '@/lib/color-cache.server';
 
 const baseUrl = 'https://www.whycolors.com';
 
 export async function GET() {
   try {
-    // Get 7,500 colors for palette sitemap
     const colors = getPalettePageColors();
-    
-    console.log(`📦 Generating palette sitemap with ${colors.length} entries`);
 
-    // Generate sitemap with all palette pages
+    console.log(`Generating palette sitemap with ${colors.length} entries`);
+
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  ${colors.map(hex => `
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+
+  ${colors.map((hex) => {
+    const color = hex.toLowerCase();
+
+    return `
   <url>
-    <loc>${baseUrl}/color/palettes/${hex.toLowerCase()}</loc>
-    <lastmod>${new Date().toISOString()}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  `).join('')}
+    <loc>${baseUrl}/color/palettes/${color}</loc>
+    <image:image>
+      <image:loc>${baseUrl}/api/og/palette?hex=${color}</image:loc>
+    </image:image>
+  </url>`;
+  }).join('')}
+
 </urlset>`;
 
     return new Response(sitemap, {
       headers: {
-        'Content-Type': 'application/xml',
+        'Content-Type': 'application/xml; charset=utf-8',
         'Cache-Control': 'public, max-age=3600',
       },
     });
+
   } catch (error) {
     console.error('Error generating palette sitemap:', error);
-    // Return empty sitemap on error
+
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${baseUrl}/color/palettes</loc>
-    <lastmod>${new Date().toISOString()}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 </urlset>`;
-    
+
     return new Response(sitemap, {
       headers: {
-        'Content-Type': 'application/xml',
+        'Content-Type': 'application/xml; charset=utf-8',
         'Cache-Control': 'public, max-age=3600',
       },
     });

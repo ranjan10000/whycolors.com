@@ -1,13 +1,24 @@
 // app/page.tsx
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Palette, Moon, Sun, Copy } from "lucide-react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
+import {Copy } from "lucide-react";
 import ColorWheel from "./homepage/ColorWheel";
 import ColorInfo from "./homepage/ColorInfo";
 import ColorTools from "./homepage/ColorTools";
 import ContrastChecker from "./homepage/ContrastChecker";
-import ImageColorExtractor from "./homepage/ImageColorExtractor";
+
+// Below-the-fold and heavy, so load it lazily on the client only
+const ImageColorExtractor = dynamic(
+  () => import("./homepage/ImageColorExtractor"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mt-9 h-48 animate-pulse rounded-[2rem] bg-black/5 dark:bg-white/5" />
+    ),
+  }
+);
 
 type ColorFormat = {
   hex: string;
@@ -17,8 +28,23 @@ type ColorFormat = {
   cmyk: { c: number; m: number; y: number; k: number };
 };
 
+const DEFAULT_COLOR = "#FF5A36";
+
+// Accepts #RGB or #RRGGBB (with or without #). Falls back to the default on bad input.
+const normalizeHex = (input: string): string => {
+  let clean = input.trim().replace("#", "");
+  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    clean = clean
+      .split("")
+      .map((c) => c + c)
+      .join("");
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return DEFAULT_COLOR;
+  return `#${clean.toUpperCase()}`;
+};
+
 const hexToRgb = (hex: string) => {
-  const clean = hex.replace("#", "");
+  const clean = normalizeHex(hex).replace("#", "");
   return {
     r: parseInt(clean.slice(0, 2), 16),
     g: parseInt(clean.slice(2, 4), 16),
@@ -76,9 +102,10 @@ const rgbToCmyk = (r: number, g: number, b: number) => {
 };
 
 const getColorInfo = (hex: string): ColorFormat => {
-  const { r, g, b } = hexToRgb(hex);
+  const normalized = normalizeHex(hex);
+  const { r, g, b } = hexToRgb(normalized);
   return {
-    hex: hex.toUpperCase(),
+    hex: normalized,
     rgb: { r, g, b },
     hsl: rgbToHsl(r, g, b),
     hsv: rgbToHsv(r, g, b),
@@ -87,16 +114,21 @@ const getColorInfo = (hex: string): ColorFormat => {
 };
 
 export default function Home() {
-  const [mainColor, setMainColor] = useState("#FF5A36");
-  const [colorInfo, setColorInfo] = useState<ColorFormat>(() =>
-    getColorInfo("#FF5A36")
-  );
+  // Single source of truth. Everything else is derived from this.
+  const [mainColor, setMainColor] = useState(DEFAULT_COLOR);
+  const colorInfo = useMemo(() => getColorInfo(mainColor), [mainColor]);
+
   const [isDark, setIsDark] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
 
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rafId = useRef<number | null>(null);
+  const pendingColor = useRef<string | null>(null);
+
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
-    setTimeout(() => setToastMessage(""), 1700);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMessage(""), 1700);
   }, []);
 
   const copyText = useCallback(
@@ -111,52 +143,85 @@ export default function Home() {
     [showToast]
   );
 
-  const updateColorInfo = useCallback(
-    (hex: string) => {
-      const info = getColorInfo(hex);
-      setColorInfo(info);
-      setMainColor(hex);
-    },
-    []
-  );
+  // Throttled to one state update per animation frame, so dragging the
+  // native picker or the color wheel doesn't flood React with renders.
+  const handleColorChange = useCallback((hex: string) => {
+    pendingColor.current = hex;
+    if (rafId.current !== null) return;
+    rafId.current = requestAnimationFrame(() => {
+      rafId.current = null;
+      if (pendingColor.current) {
+        setMainColor(normalizeHex(pendingColor.current));
+        pendingColor.current = null;
+      }
+    });
+  }, []);
 
-  const handleColorChange = useCallback(
-    (hex: string) => {
-      updateColorInfo(hex);
-    },
-    [updateColorInfo]
-  );
+  // Dark mode: apply class, and respect the OS preference on first load
+  useEffect(() => {
+    setIsDark(window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }, []);
 
   useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
+    document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      clearTimeout(toastTimer.current);
+      if (rafId.current !== null) cancelAnimationFrame(rafId.current);
+    };
+  }, []);
+
+  const formatCards = [
+    {
+      label: "RGB",
+      value: `rgb(${colorInfo.rgb.r}, ${colorInfo.rgb.g}, ${colorInfo.rgb.b})`,
+    },
+    {
+      label: "HSL",
+      value: `hsl(${colorInfo.hsl.h}, ${colorInfo.hsl.s}%, ${colorInfo.hsl.l}%)`,
+    },
+    {
+      label: "HSV",
+      value: `hsv(${colorInfo.hsv.h}, ${colorInfo.hsv.s}%, ${colorInfo.hsv.v}%)`,
+    },
+    {
+      label: "CMYK",
+      value: `cmyk(${colorInfo.cmyk.c}, ${colorInfo.cmyk.m}, ${colorInfo.cmyk.y}, ${colorInfo.cmyk.k})`,
+    },
+  ];
 
   return (
     <div className="min-h-screen w-full bg-[#f7f7f4] text-[#101114] transition-colors dark:bg-[#0d0e10] dark:text-[#f7f7f4]">
-      <div className="fixed top-[-13rem] left-[-12rem] h-96 w-96 rounded-full bg-[#ff896f] opacity-20 blur-[70px] pointer-events-none" />
-      <div className="fixed right-[-13rem] bottom-[-14rem] h-96 w-96 rounded-full bg-[#7ad6ff] opacity-20 blur-[70px] pointer-events-none" />
+      <div className="pointer-events-none fixed top-[-13rem] left-[-12rem] h-96 w-96 rounded-full bg-[#ff896f] opacity-20 blur-[70px]" />
+      <div className="pointer-events-none fixed right-[-13rem] bottom-[-14rem] h-96 w-96 rounded-full bg-[#7ad6ff] opacity-20 blur-[70px]" />
+
       <main id="top" className="w-full px-4 pb-16 pt-12 sm:px-6 lg:px-10">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-10 max-w-3xl animate-[rise_0.65s_both]">
-            <p className="mb-4 inline-flex rounded-full border border-[#101114]/9 bg-white/45 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-[#686b74] dark:border-white/11 dark:bg-white/5 dark:text-[#a8abb4]">
-              whycolors.com
-            </p>
-            <h1 className="font-['Fraunces',serif] max-w-3xl text-4xl leading-[0.98] tracking-[-0.05em] sm:text-5xl lg:text-6xl">
-              Build better <br className="sm:hidden" />
-              color systems
-            </h1>
-            <p className="mt-5 max-w-2xl leading-relaxed text-[#686b74] dark:text-[#a8abb4]">
-              Premium color tools for designers and developers. Pick, convert, and fine-tune
-              colors in real time.
-            </p>
+          {/* Header */}
+          <div className="mb-10 flex items-start justify-between gap-4 animate-[rise_0.65s_both]">
+            <div className="max-w-3xl">
+              <p className="mb-4 inline-flex rounded-full border border-[#101114]/9 bg-white/45 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-[#686b74] dark:border-white/11 dark:bg-white/5 dark:text-[#a8abb4]">
+                whycolors.com
+              </p>
+              <h1 className="max-w-3xl font-['Fraunces',serif] text-4xl leading-[0.98] tracking-[-0.05em] sm:text-5xl lg:text-6xl">
+                Build better <br className="sm:hidden" />
+                color systems
+              </h1>
+              <p className="mt-5 max-w-2xl leading-relaxed text-[#686b74] dark:text-[#a8abb4]">
+                Premium color tools for designers and developers. Pick, convert, and fine-tune
+                colors in real time.
+              </p>
+            </div>
           </div>
 
           {/* Color Picker Section */}
-          <section id="color-picker" className="mt-9 glass overflow-hidden rounded-[2rem] bg-white/76 dark:bg-[#191a1e]/76 border border-[#101114]/9 dark:border-white/11 shadow-[0_24px_64px_rgba(19,20,24,0.09)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.35)] backdrop-blur-[18px] animate-[rise_0.65s_both] delay-100">
+          <section
+            id="color-picker"
+            className="glass mt-9 overflow-hidden rounded-[2rem] border border-[#101114]/9 bg-white/76 shadow-[0_24px_64px_rgba(19,20,24,0.09)] backdrop-blur-[18px] animate-[rise_0.65s_both] delay-100 dark:border-white/11 dark:bg-[#191a1e]/76 dark:shadow-[0_24px_64px_rgba(0,0,0,0.35)]"
+          >
             <div className="grid lg:grid-cols-[1.05fr_0.95fr]">
               <div className="relative min-h-[360px] overflow-hidden bg-[#1a1a1d] p-6 sm:p-9">
                 <div
@@ -178,14 +243,18 @@ export default function Home() {
                       style={{ backgroundColor: mainColor }}
                     />
                     <div className="rounded-2xl bg-black/20 p-3 backdrop-blur">
-                      <label className="mb-2 block text-xs font-bold uppercase tracking-[0.14em] text-white/70">
+                      <label
+                        htmlFor="main-color-input"
+                        className="mb-2 block text-xs font-bold uppercase tracking-[0.14em] text-white/70"
+                      >
                         Choose color
                       </label>
                       <input
-                        className="h-14 w-14 rounded-full cursor-pointer"
+                        id="main-color-input"
+                        className="h-14 w-14 cursor-pointer rounded-full"
                         type="color"
-                        value={mainColor}
-                        onChange={(e) => updateColorInfo(e.target.value)}
+                        value={mainColor.toLowerCase()}
+                        onChange={(e) => handleColorChange(e.target.value)}
                         aria-label="Choose a color"
                       />
                     </div>
@@ -208,40 +277,21 @@ export default function Home() {
                     <span>Copy</span>
                   </button>
                 </div>
+
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-[#101114]/9 dark:border-white/11 bg-[rgba(127,127,127,0.08)] p-4">
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#686b74] dark:text-[#a8abb4]">
-                      RGB
-                    </p>
-                    <p className="mt-2 font-mono text-sm font-semibold">
-                      rgb({colorInfo.rgb.r}, {colorInfo.rgb.g}, {colorInfo.rgb.b})
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-[#101114]/9 dark:border-white/11 bg-[rgba(127,127,127,0.08)] p-4">
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#686b74] dark:text-[#a8abb4]">
-                      HSL
-                    </p>
-                    <p className="mt-2 font-mono text-sm font-semibold">
-                      hsl({colorInfo.hsl.h}, {colorInfo.hsl.s}%, {colorInfo.hsl.l}%)
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-[#101114]/9 dark:border-white/11 bg-[rgba(127,127,127,0.08)] p-4">
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#686b74] dark:text-[#a8abb4]">
-                      HSV
-                    </p>
-                    <p className="mt-2 font-mono text-sm font-semibold">
-                      hsv({colorInfo.hsv.h}, {colorInfo.hsv.s}%, {colorInfo.hsv.v}%)
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-[#101114]/9 dark:border-white/11 bg-[rgba(127,127,127,0.08)] p-4">
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#686b74] dark:text-[#a8abb4]">
-                      CMYK
-                    </p>
-                    <p className="mt-2 font-mono text-sm font-semibold">
-                      cmyk({colorInfo.cmyk.c}, {colorInfo.cmyk.m}, {colorInfo.cmyk.y}, {colorInfo.cmyk.k})
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-[#101114]/9 dark:border-white/11 bg-[rgba(127,127,127,0.08)] p-4 sm:col-span-2">
+                  {formatCards.map((card) => (
+                    <div
+                      key={card.label}
+                      className="rounded-2xl border border-[#101114]/9 bg-[rgba(127,127,127,0.08)] p-4 dark:border-white/11"
+                    >
+                      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#686b74] dark:text-[#a8abb4]">
+                        {card.label}
+                      </p>
+                      <p className="mt-2 font-mono text-sm font-semibold">{card.value}</p>
+                    </div>
+                  ))}
+
+                  <div className="rounded-2xl border border-[#101114]/9 bg-[rgba(127,127,127,0.08)] p-4 dark:border-white/11 sm:col-span-2">
                     <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#686b74] dark:text-[#a8abb4]">
                       CSS variable
                     </p>
@@ -265,14 +315,14 @@ export default function Home() {
           </section>
 
           {/* Color Wheel */}
-          <section id="color-wheel" className="mt-9 glass overflow-hidden rounded-[2rem] bg-white/76 dark:bg-[#191a1e]/76 border border-[#101114]/9 dark:border-white/11 shadow-[0_24px_64px_rgba(19,20,24,0.09)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.35)] backdrop-blur-[18px] animate-[rise_0.65s_both] delay-100">
+          <section
+            id="color-wheel"
+            className="glass mt-9 overflow-hidden rounded-[2rem] border border-[#101114]/9 bg-white/76 shadow-[0_24px_64px_rgba(19,20,24,0.09)] backdrop-blur-[18px] animate-[rise_0.65s_both] delay-100 dark:border-white/11 dark:bg-[#191a1e]/76 dark:shadow-[0_24px_64px_rgba(0,0,0,0.35)]"
+          >
             <div className="p-6 sm:p-9">
               <div className="flex flex-col items-center gap-6">
                 <div className="w-full max-w-3xl">
-                  <ColorWheel 
-                    hex={mainColor} 
-                    onColorChange={handleColorChange}
-                  />
+                  <ColorWheel hex={mainColor} onColorChange={handleColorChange} />
                 </div>
               </div>
             </div>
@@ -282,7 +332,7 @@ export default function Home() {
           <ColorInfo colorInfo={colorInfo} onCopy={copyText} />
 
           {/* Color Tools */}
-          <ColorTools 
+          <ColorTools
             mainColor={mainColor}
             colorInfo={colorInfo}
             onCopy={copyText}
@@ -291,8 +341,12 @@ export default function Home() {
 
           {/* Contrast Checker */}
           <ContrastChecker />
+
+          {/* Image Color Extractor (lazy loaded) */}
+          <ImageColorExtractor />
         </div>
       </main>
+
       <div
         className={`pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#101114] px-4 py-3 text-sm font-bold text-white shadow-xl transition-all duration-300 ${
           toastMessage ? "translate-y-0 opacity-100" : "translate-y-24 opacity-0"

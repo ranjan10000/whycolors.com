@@ -8,7 +8,7 @@ export const runtime = 'edge';
 const FALLBACK_HEX = '8b5cf6';
 
 /**
- * Safe wrapper — returns fallback if operation fails or returns null.
+ * Safe wrapper: returns fallback if operation fails or returns null.
  */
 function safeHex(
   fn: () => string | null | undefined,
@@ -31,12 +31,25 @@ function getCleanHex(rawHex: string | null) {
     : FALLBACK_HEX;
 }
 
+// Picks whichever of dark/white text has the higher contrast on this background
 function getTextColor(color: string) {
   try {
-    return chroma(color).luminance() > 0.5 ? '#111827' : '#ffffff';
+    return chroma.contrast(color, '#ffffff') >= chroma.contrast(color, '#111827')
+      ? '#ffffff'
+      : '#111827';
   } catch {
     return '#ffffff';
   }
+}
+
+// Changes only lightness, so hue and saturation are preserved (unlike Lab darken())
+function scaleLightness(color: chroma.Color, factor: number): chroma.Color {
+  const [h, s, l] = color.hsl();
+  return chroma.hsl(
+    Number.isFinite(h) ? h : 0,
+    Number.isFinite(s) ? s : 0,
+    Math.max(0.03, (Number.isFinite(l) ? l : 0.5) * factor)
+  );
 }
 
 function createShadeScale(hex: string) {
@@ -56,10 +69,7 @@ function createShadeScale(hex: string) {
 
   const baseIndex = Math.max(
     0,
-    Math.min(
-      8,
-      Math.round(((normalizedLightness - 0.08) / 0.84) * 8)
-    )
+    Math.min(8, Math.round(((normalizedLightness - 0.08) / 0.84) * 8))
   );
 
   const shades: string[] = [];
@@ -73,14 +83,19 @@ function createShadeScale(hex: string) {
     const lightness = 0.08 + progress * 0.84;
 
     shades.push(
-      safeHex(
-        () => chroma(hex).set('hsl.l', lightness).hex(),
-        baseHex
-      )
+      safeHex(() => chroma(hex).set('hsl.l', lightness).hex(), baseHex)
     );
   }
 
   return { shades, baseIndex, baseLightness: normalizedLightness };
+}
+
+// Title is "Shades of {name}", so size it by total length
+function getTitleFontSize(title: string): number {
+  if (title.length > 28) return 56;
+  if (title.length > 22) return 68;
+  if (title.length > 16) return 82;
+  return 100;
 }
 
 export async function GET(request: Request) {
@@ -91,22 +106,28 @@ export async function GET(request: Request) {
     const fullHex = `#${cleanHex.toUpperCase()}`;
     const colorName = getColorName(fullHex) || 'Color';
 
-    const { shades, baseIndex, baseLightness } =
-      createShadeScale(cleanHex);
-
-    const darkColor = safeHex(
-      () => chroma(cleanHex).darken(1.35).hex(),
-      fullHex
-    );
-
-    const softTint = `${fullHex}14`;
-    const strongerTint = `${fullHex}26`;
+    const { shades, baseIndex } = createShadeScale(cleanHex);
 
     const shadeLabels = [
-      '950', '900', '800', '700', '600', '500', '400', '300', '200',
+      '900', '800', '700', '600', '500', '400', '300', '200', '100',
     ];
 
-    const shadeSwatches = shades.map((color, index) => {
+    // Hero text colors derive from the base color so contrast is always good
+    const isLight = getTextColor(cleanHex) === '#111827';
+    const ink = isLight ? '#0b0f19' : '#ffffff';
+    const inkSoft = isLight ? 'rgba(11,15,25,0.68)' : 'rgba(255,255,255,0.78)';
+    const inkLine = isLight ? 'rgba(11,15,25,0.22)' : 'rgba(255,255,255,0.38)';
+    const inkPanel = isLight ? 'rgba(11,15,25,0.07)' : 'rgba(255,255,255,0.14)';
+
+    const bgDeep = safeHex(
+      () => scaleLightness(chroma(cleanHex), 0.6).hex(),
+      fullHex.toLowerCase()
+    );
+
+    const title = `Shades of ${colorName}`;
+    const titleSize = getTitleFontSize(title);
+
+    const stripes = shades.map((color, index) => {
       const isBase = index === baseIndex;
       const textColor = getTextColor(color);
 
@@ -114,90 +135,62 @@ export async function GET(request: Request) {
         <div
           key={`${index}-${color}`}
           style={{
+            flex: 1,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            width: '91px',
-            height: '177px',
-            padding: '14px 12px',
-            position: 'relative',
-            borderRadius: '17px',
+            padding: '24px 16px',
             backgroundColor: color,
             color: textColor,
-            border: isBase
-              ? `3px solid ${textColor}`
-              : '1px solid rgba(255,255,255,0.36)',
-            boxShadow: isBase
-              ? `0 16px 30px ${color}55`
-              : `0 10px 20px ${color}35`,
-            marginTop: isBase ? '-7px' : '0px',   // ✅ Instead of transform
-            marginRight: index < shades.length - 1 ? '9px' : '0px',   // ✅
           }}
         >
-          {/* Scale label */}
           <div
             style={{
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '10px',
-              fontWeight: 800,
-              letterSpacing: '0.1em',
-              opacity: 0.78,
+              flexDirection: 'column',
+              alignItems: 'flex-start',
             }}
           >
-            <span>{shadeLabels[index]}</span>
+            <span
+              style={{
+                fontSize: '20px',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                opacity: 0.85,
+              }}
+            >
+              {shadeLabels[index]}
+            </span>
 
             {isBase && (
               <span
                 style={{
                   display: 'flex',
-                  width: '7px',
-                  height: '7px',
-                  borderRadius: '999px',
-                  backgroundColor: textColor,
-                  opacity: 0.85,
-                }}
-              />
-            )}
-          </div>
-
-          {/* Shade content */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            {isBase && (
-              <span
-                style={{
-                  alignSelf: 'flex-start',
-                  padding: '4px 7px',
+                  marginTop: '10px',
+                  padding: '5px 12px',
                   borderRadius: '999px',
                   backgroundColor: textColor,
                   color: color,
-                  fontSize: '8px',
+                  fontSize: '15px',
                   fontWeight: 800,
-                  letterSpacing: '0.08em',
-                  marginBottom: '7px',   // ✅
+                  letterSpacing: '0.1em',
                 }}
               >
                 BASE
               </span>
             )}
-
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                fontFamily: 'monospace',
-                letterSpacing: '-0.03em',
-              }}
-            >
-              {color.toUpperCase()}
-            </span>
           </div>
+
+          <span
+            style={{
+              fontSize: '22px',
+              fontWeight: 700,
+              fontFamily: 'monospace',
+              letterSpacing: '-0.04em',
+            }}
+          >
+            {color.toUpperCase()}
+          </span>
         </div>
       );
     });
@@ -210,399 +203,181 @@ export async function GET(request: Request) {
             height: '100%',
             display: 'flex',
             flexDirection: 'column',
-            position: 'relative',
             overflow: 'hidden',
-            backgroundColor: '#f8fafc',
-            color: '#0f172a',
+            backgroundColor: fullHex,
             fontFamily: 'Arial, Helvetica, sans-serif',
           }}
         >
-          {/* Ambient color background — ✅ No inset */}
+          {/* Top: base color hero */}
           <div
             style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              display: 'flex',
-              background: `radial-gradient(circle at 10% 8%, ${strongerTint}, transparent 35%), radial-gradient(circle at 92% 90%, ${softTint}, transparent 38%)`,
-            }}
-          />
-
-          {/* Decorative rings */}
-          <div
-            style={{
-              position: 'absolute',
-              top: '-180px',
-              right: '-95px',
-              display: 'flex',
-              width: '425px',
-              height: '425px',
-              borderRadius: '999px',
-              border: `1px solid ${fullHex}2e`,
-              boxShadow: `0 0 0 28px ${fullHex}09, 0 0 0 58px ${fullHex}05`,
-            }}
-          />
-
-          <div
-            style={{
-              position: 'absolute',
-              left: '-160px',
-              bottom: '-265px',
-              display: 'flex',
-              width: '430px',
-              height: '430px',
-              borderRadius: '999px',
-              backgroundColor: `${fullHex}0b`,
-            }}
-          />
-
-          {/* Header — ✅ No zIndex, no gap */}
-          <div
-            style={{
+              flex: 1,
               position: 'relative',
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: 'column',
               justifyContent: 'space-between',
-              padding: '38px 54px 0',
+              overflow: 'hidden',
+              padding: '44px 64px 34px',
+              backgroundColor: fullHex,
+              backgroundImage: `linear-gradient(135deg, ${fullHex} 0%, ${fullHex} 45%, ${bgDeep} 100%)`,
+              color: ink,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center' }}>
+            {/* Decorative rings */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '-260px',
+                right: '-150px',
+                width: '560px',
+                height: '560px',
+                display: 'flex',
+                borderRadius: '999px',
+                backgroundColor: isLight
+                  ? 'rgba(255,255,255,0.28)'
+                  : 'rgba(255,255,255,0.10)',
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                top: '-120px',
+                right: '-40px',
+                width: '330px',
+                height: '330px',
+                display: 'flex',
+                borderRadius: '999px',
+                border: `3px solid ${inkLine}`,
+              }}
+            />
+
+            {/* Top bar */}
+            <div
+              style={{
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <div
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    display: 'flex',
+                    borderRadius: '11px',
+                    backgroundColor: ink,
+                    marginRight: '14px',
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: '30px',
+                    fontWeight: 800,
+                    letterSpacing: '-0.04em',
+                  }}
+                >
+                  whycolors.com
+                </span>
+              </div>
+
               <div
                 style={{
                   display: 'flex',
-                  width: '29px',
-                  height: '29px',
-                  borderRadius: '9px',
-                  backgroundColor: fullHex,
-                  boxShadow: `0 7px 18px ${fullHex}66`,
-                  marginRight: '12px',   // ✅
-                }}
-              />
-
-              <span
-                style={{
-                  fontSize: '21px',
+                  padding: '10px 20px',
+                  borderRadius: '999px',
+                  backgroundColor: inkPanel,
+                  border: `2px solid ${inkLine}`,
+                  fontSize: '18px',
                   fontWeight: 800,
-                  letterSpacing: '-0.05em',
+                  letterSpacing: '0.16em',
                 }}
               >
-                whycolors.com
-              </span>
+                SHADE SPECTRUM
+              </div>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                padding: '9px 14px',
-                borderRadius: '999px',
-                border: '1px solid #e2e8f0',
-                backgroundColor: '#ffffff',
-                color: '#64748b',
-                fontSize: '10px',
-                fontWeight: 800,
-                letterSpacing: '0.14em',
-              }}
-            >
-              SHADE SPECTRUM
-            </div>
-          </div>
-
-          {/* Main content */}
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              flex: 1,
-              flexDirection: 'column',
-              padding: '34px 54px 28px',
-            }}
-          >
             {/* Hero */}
             <div
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '24px',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  maxWidth: '620px',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginBottom: '13px',
-                    color: darkColor,
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    letterSpacing: '0.16em',
-                  }}
-                >
-                  <span
-                    style={{
-                      display: 'flex',
-                      width: '30px',
-                      height: '2px',
-                      backgroundColor: fullHex,
-                      marginRight: '9px',   // ✅
-                    }}
-                  />
-                  TONAL COLOR SYSTEM
-                </div>
-
-                <h1
-                  style={{
-                    margin: 0,
-                    color: '#0f172a',
-                    fontSize: '58px',
-                    lineHeight: 0.98,
-                    fontWeight: 800,
-                    letterSpacing: '-0.065em',
-                  }}
-                >
-                Shades of {colorName}
-                </h1>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginTop: '14px',
-                  }}
-                >
-                  <span
-                    style={{
-                      color: darkColor,
-                      fontSize: '23px',
-                      fontWeight: 700,
-                      fontFamily: 'monospace',
-                      letterSpacing: '-0.04em',
-                      marginRight: '12px',   // ✅
-                    }}
-                  >
-                    {fullHex}
-                  </span>
-
-                  <span
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: '999px',
-                      backgroundColor: `${fullHex}16`,
-                      color: darkColor,
-                      fontSize: '10px',
-                      fontWeight: 800,
-                      letterSpacing: '0.1em',
-                    }}
-                  >
-                    9 TONES
-                  </span>
-                </div>
-              </div>
-
-              {/* Base color card */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '13px 18px 13px 13px',
-                  borderRadius: '23px',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 16px 36px rgba(15,23,42,0.09)',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    width: '88px',
-                    height: '88px',
-                    borderRadius: '22px',
-                    backgroundColor: fullHex,
-                    border: '1px solid rgba(255,255,255,0.5)',
-                    boxShadow: `inset 0 0 0 1px rgba(255,255,255,0.24), 0 12px 26px ${fullHex}66`,
-                    marginRight: '15px',   // ✅
-                  }}
-                />
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  <span
-                    style={{
-                      color: '#000000',
-                      fontSize: '10px',
-                      fontWeight: 800,
-                      letterSpacing: '0.13em',
-                      marginBottom: '5px',   // ✅
-                    }}
-                  >
-                    BASE TONE
-                  </span>
-
-                  <span
-                    style={{
-                      color: '#0f172a',
-                      fontSize: '16px',
-                      fontWeight: 800,
-                      marginBottom: '5px',   // ✅
-                    }}
-                  >
-                    {colorName}
-                  </span>
-
-                  <span
-                    style={{
-                      color: '#000000',
-                      fontSize: '11px',
-                      fontFamily: 'monospace',
-                    }}
-                  >
-                    {fullHex}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Shade scale card */}
-            <div
-              style={{
+                position: 'relative',
                 display: 'flex',
                 flexDirection: 'column',
-                padding: '17px',
-                borderRadius: '25px',
-                backgroundColor: '#ffffff',
-                border: '1px solid rgba(148,163,184,0.24)',
-                boxShadow: '0 18px 42px rgba(15,23,42,0.08)',
               }}
             >
+              <span
+                style={{
+                  fontSize: '22px',
+                  fontWeight: 800,
+                  letterSpacing: '0.18em',
+                  color: inkSoft,
+                  marginBottom: '8px',
+                }}
+              >
+                TONAL COLOR SYSTEM
+              </span>
+
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: `${titleSize}px`,
+                  lineHeight: 1,
+                  fontWeight: 800,
+                  letterSpacing: '-0.055em',
+                  maxWidth: '1070px',
+                }}
+              >
+                {title}
+              </h1>
+
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: '13px',
-                  padding: '0 3px',
+                  marginTop: '12px',
                 }}
               >
                 <span
                   style={{
-                    color: '#334155',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    letterSpacing: '0.14em',
+                    fontSize: '44px',
+                    fontWeight: 700,
+                    fontFamily: 'monospace',
+                    letterSpacing: '-0.03em',
+                    color: inkSoft,
+                    marginRight: '18px',
                   }}
                 >
-                  FROM DEEP SHADE TO LIGHT TINT
+                  {fullHex}
                 </span>
 
-                <span
-                  style={{
-                    color: '#94a3b8',
-                    fontSize: '10px',
-                    fontWeight: 600,
-                  }}
-                >
-                  base highlighted
-                </span>
-              </div>
-
-              {/* ✅ No gap — marginRight on children */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-end',
-                }}
-              >
-                {shadeSwatches}
-              </div>
-            </div>
-
-            {/* Range information */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginTop: '18px',
-                padding: '0 4px',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  color: '#000000',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                }}
-              >
                 <span
                   style={{
                     display: 'flex',
-                    width: '8px',
-                    height: '8px',
+                    padding: '7px 16px',
                     borderRadius: '999px',
-                    backgroundColor: fullHex,
-                    marginRight: '8px',   // ✅
+                    backgroundColor: inkPanel,
+                    border: `2px solid ${inkLine}`,
+                    fontSize: '17px',
+                    fontWeight: 800,
+                    letterSpacing: '0.12em',
                   }}
-                />
-                Base position: {baseIndex + 1} of 9
+                >
+                  {`9 TONES · BASE ${baseIndex + 1} OF 9`}
+                </span>
               </div>
-
-              <span
-                style={{
-                  color: '#000000',
-                  fontSize: '11px',
-                  fontFamily: 'monospace',
-                }}
-              >
-                Lightness {baseLightness.toFixed(3)}
-              </span>
             </div>
           </div>
 
-          {/* Footer — ✅ No zIndex */}
+          {/* Bottom: full-width shade strip */}
           <div
             style={{
-              position: 'relative',
+              height: '230px',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 54px 28px',
+              flexDirection: 'row',
             }}
           >
-            <span
-              style={{
-                color: '#94a3b8',
-                fontSize: '11px',
-                fontWeight: 600,
-              }}
-            >
-              Dynamic color scale
-            </span>
-
-            <span
-              style={{
-                color: '#000000',
-                fontSize: '12px',
-                fontWeight: 700,
-                letterSpacing: '0.02em',
-              }}
-            >
-              whycolors.com
-            </span>
+            {stripes}
           </div>
         </div>
       ),

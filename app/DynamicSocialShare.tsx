@@ -17,12 +17,9 @@ interface SocialShareProps {
   imageUrl?: string;
 }
 
-// ✅ Helper: hex → rgb
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
   const clean = hex.replace("#", "").trim();
-
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-
   return {
     r: parseInt(clean.slice(0, 2), 16),
     g: parseInt(clean.slice(2, 4), 16),
@@ -30,31 +27,24 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
   };
 }
 
-// ✅ Helper: hex → hsl
 function hexToHsl(hex: string): { h: number; s: number; l: number } | null {
   const rgb = hexToRgb(hex);
   if (!rgb) return null;
-
   const r = rgb.r / 255;
   const g = rgb.g / 255;
   const b = rgb.b / 255;
-
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
-
   let h = 0;
   let s = 0;
   const l = (max + min) / 2;
-
   if (max !== min) {
     const d = max - min;
     s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-
     if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
     else if (max === g) h = ((b - r) / d + 2) / 6;
     else h = ((r - g) / d + 4) / 6;
   }
-
   return {
     h: Math.round(h * 360),
     s: Math.round(s * 100),
@@ -68,16 +58,29 @@ export default function SocialShare({
   url: explicitUrl,
   imageUrl,
 }: SocialShareProps) {
-  const [url, setUrl] = useState("");
+  // ✅ Lazy initializer — first render-லயே URL set
+  const [url, setUrl] = useState(() => {
+    if (explicitUrl) return explicitUrl;
+    const cleanHex = hex.replace('#', '').toLowerCase();
+    return cleanHex
+      ? `https://www.whycolors.com/color/palettes/${cleanHex}`
+      : '';
+  });
+
   const [copied, setCopied] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
 
-  // ✅ Compute RGB/HSL from hex
   const rgb = useMemo(() => hexToRgb(hex), [hex]);
   const hsl = useMemo(() => hexToHsl(hex), [hex]);
 
+  // ✅ hex/explicitUrl மாறும்போது URL update
   useEffect(() => {
-    const finalUrl = explicitUrl || window.location.href;
+    const cleanHex = hex.replace("#", "").toLowerCase();
+    const builtUrl = cleanHex
+      ? `https://www.whycolors.com/color/palettes/${cleanHex}`
+      : "";
+
+    const finalUrl = explicitUrl || builtUrl || window.location.href;
     setUrl(finalUrl);
 
     if (
@@ -86,9 +89,8 @@ export default function SocialShare({
     ) {
       setCanNativeShare(true);
     }
-  }, [explicitUrl]);
+  }, [explicitUrl, hex]);
 
-  // ✅ Dynamic share text
   const shareTitle = `${colorName} ${hex.toUpperCase()}`;
 
   const shareText = rgb && hsl
@@ -131,6 +133,7 @@ export default function SocialShare({
     }
   }, [url]);
 
+  // ✅ url இப்போ first render-லயே set — இது trigger ஆகாது
   if (!url) {
     return <div className="flex justify-center items-center gap-3 h-12" />;
   }
@@ -143,13 +146,11 @@ export default function SocialShare({
     ? `https://pinterest.com/pin/create/button/?url=${encodedUrl}&media=${encodeURIComponent(imageUrl)}&description=${encodedDesc}`
     : `https://pinterest.com/pin/create/button/?url=${encodedUrl}&description=${encodedDesc}`;
 
-  // Common button class — bigger padding for larger click target
   const baseBtnClass =
     "p-2.5 bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-full transition-all hover:scale-110 border border-gray-200 dark:border-gray-700";
 
   return (
     <div className="flex items-center justify-center gap-2.5 flex-wrap">
-      {/* Native / Copy share */}
       {canNativeShare ? (
         <button
           onClick={handleNativeShare}
@@ -174,7 +175,6 @@ export default function SocialShare({
         </button>
       )}
 
-      {/* Twitter / X */}
       <a
         href={`https://twitter.com/intent/tweet?text=${encodedText}&url=${encodedUrl}`}
         target="_blank"
@@ -185,7 +185,6 @@ export default function SocialShare({
         <FaTwitter className="w-5 h-5" />
       </a>
 
-      {/* Facebook */}
       <a
         href={`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`}
         target="_blank"
@@ -196,7 +195,6 @@ export default function SocialShare({
         <FaFacebook className="w-5 h-5" />
       </a>
 
-      {/* LinkedIn */}
       <a
         href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`}
         target="_blank"
@@ -207,7 +205,6 @@ export default function SocialShare({
         <FaLinkedin className="w-5 h-5" />
       </a>
 
-      {/* Pinterest */}
       <a
         href={pinterestHref}
         target="_blank"
@@ -218,7 +215,6 @@ export default function SocialShare({
         <FaPinterest className="w-5 h-5" />
       </a>
 
-      {/* WhatsApp */}
       <a
         href={`https://api.whatsapp.com/send?text=${encodedText}%20${encodedUrl}`}
         target="_blank"

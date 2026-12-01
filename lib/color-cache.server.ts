@@ -10,6 +10,16 @@ const TOTAL_COLORS = 20000;
 const COLOR_PAGE_COUNT = 15000;  // Changed from 7500 to 15000
 const PALETTE_PAGE_COUNT = 10000;  // Changed from 7500 to 10000
 const SHADE_PAGE_COUNT = 5000;  // Changed from 2500 to 5000
+
+// ✅ Non-overlapping page ranges
+// const COLOR_PAGE_START   = 0;
+// const COLOR_PAGE_COUNT   = 5000;  // 0 – 9,999
+
+// const PALETTE_PAGE_START = 5000;
+// const PALETTE_PAGE_COUNT = 5000;   // 10,000 – 14,999
+
+// const SHADE_PAGE_START   = 10000;
+// const SHADE_PAGE_COUNT   = 5000;   // 15,000 – 19,999
 export function getColors(): string[] {
   if (MEMORY_CACHE) {
     return MEMORY_CACHE;
@@ -63,6 +73,25 @@ export function getShadePageColors(): string[] {
   const allColors = getColors();
   return allColors.slice(SHADE_PAGE_COUNT, TOTAL_COLORS);  // Returns remaining 5,000
 }
+
+// ✅ Non-overlapping slices
+// export function getColorPageColors(): string[] {
+//   const allColors = getColors();
+//   return allColors.slice(COLOR_PAGE_START, COLOR_PAGE_START + COLOR_PAGE_COUNT);
+//   // → 0 – 9,999 (10,000 colors)
+// }
+
+// export function getPalettePageColors(): string[] {
+//   const allColors = getColors();
+//   return allColors.slice(PALETTE_PAGE_START, PALETTE_PAGE_START + PALETTE_PAGE_COUNT);
+//   // → 10,000 – 14,999 (5,000 colors)
+// }
+
+// export function getShadePageColors(): string[] {
+//   const allColors = getColors();
+//   return allColors.slice(SHADE_PAGE_START, SHADE_PAGE_START + SHADE_PAGE_COUNT);
+//   // → 15,000 – 19,999 (5,000 colors)
+// }
 
 // Clear cache (useful for development)
 export function clearColorCache() {

@@ -1,11 +1,6 @@
 // app/api/og/palette/route.tsx
 import { ImageResponse } from 'next/og';
-import {
-  getColorName,
-  isValidHex,
-  sanitizeHex,
-  getContrastColor,
-} from '@/lib/color-utils';
+import { getColorName, isValidHex, sanitizeHex } from '@/lib/color-utils';
 import chroma from 'chroma-js';
 
 export const runtime = 'edge';
@@ -19,7 +14,7 @@ type PaletteSwatch = {
 };
 
 /**
- * Safe wrapper — returns fallback if operation fails or returns null.
+ * Safe wrapper: returns fallback if operation fails or returns null.
  */
 function safeHex(
   fn: () => string | null | undefined,
@@ -35,15 +30,25 @@ function safeHex(
   }
 }
 
+// Picks whichever of dark/white text has the higher contrast on this background
 function getSafeTextColor(color: string): string {
   try {
-    return (
-      getContrastColor(color) ||
-      (chroma(color).luminance() > 0.5 ? '#111827' : '#ffffff')
-    );
+    return chroma.contrast(color, '#ffffff') >= chroma.contrast(color, '#111827')
+      ? '#ffffff'
+      : '#111827';
   } catch {
     return '#ffffff';
   }
+}
+
+// Changes only lightness, so hue and saturation are preserved (unlike Lab darken())
+function scaleLightness(color: chroma.Color, factor: number): chroma.Color {
+  const [h, s, l] = color.hsl();
+  return chroma.hsl(
+    Number.isFinite(h) ? h : 0,
+    Number.isFinite(s) ? s : 0,
+    Math.max(0.03, (Number.isFinite(l) ? l : 0.5) * factor)
+  );
 }
 
 function createPalette(hex: string): PaletteSwatch[] {
@@ -57,33 +62,42 @@ function createPalette(hex: string): PaletteSwatch[] {
 
   const baseHex = baseColor.hex();
 
+  // HSL-based color theory. Hue and saturation stay fixed unless the role
+  // (analogous / complement) says otherwise; lightness changes for tones.
+  const [rawH, rawS, rawL] = baseColor.hsl();
+  const h = Number.isFinite(rawH) ? rawH : 0; // greys have NaN hue
+  const s = Number.isFinite(rawS) ? rawS : 0;
+  const l = Number.isFinite(rawL) ? rawL : 0.5;
+
+  const shiftHue = (deg: number) => (((h + deg) % 360) + 360) % 360;
+  const clamp = (v: number) => Math.max(0.03, Math.min(0.97, v));
+
+  // Proportional lightness so very dark / very light bases still get a visible step
+  const darkL = clamp(l * 0.55);
+  const lightL = clamp(l + (1 - l) * 0.45);
+
   const rawColors = [
     { hex: baseHex, label: 'BASE' },
     {
-      hex: safeHex(() => baseColor.darken(1.25).hex(), baseHex),
+      hex: safeHex(() => chroma.hsl(h, s, darkL).hex(), baseHex),
       label: 'DARK',
     },
     {
-      hex: safeHex(() => baseColor.brighten(1.25).hex(), baseHex),
+      hex: safeHex(() => chroma.hsl(h, s, lightL).hex(), baseHex),
       label: 'LIGHT',
     },
     {
-      hex: safeHex(
-        () => baseColor.set('hsl.h', '+60').saturate(0.35).hex(),
-        baseHex
-      ),
+      // Analogous: neighbouring hue, +30°
+      hex: safeHex(() => chroma.hsl(shiftHue(30), s, l).hex(), baseHex),
       label: 'ANALOGOUS',
     },
     {
-      hex: safeHex(
-        () => baseColor.set('hsl.h', '-60').saturate(0.35).hex(),
-        baseHex
-      ),
+      // Complement: opposite hue, +180°
+      hex: safeHex(() => chroma.hsl(shiftHue(180), s, l).hex(), baseHex),
       label: 'COMPLEMENT',
     },
   ];
 
-  // ✅ Filter out any falsy values — CRITICAL
   return rawColors
     .filter((c) => c && c.hex && c.label)
     .map(({ hex: color, label }) => ({
@@ -100,6 +114,14 @@ function getCleanHex(rawHex: string | null) {
     : FALLBACK_HEX;
 }
 
+// The name sits in a narrow left panel, so long names need a smaller font
+function getNameFontSize(name: string): number {
+  if (name.length > 18) return 42;
+  if (name.length > 13) return 52;
+  if (name.length > 8) return 64;
+  return 78;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -108,87 +130,60 @@ export async function GET(request: Request) {
     const colorName = getColorName(fullHex) || 'Color';
     const palette = createPalette(cleanHex);
 
-    // ✅ Guard: empty palette → fallback
     if (!palette || palette.length === 0) {
       return new Response('Empty palette', { status: 500 });
     }
 
-    const darkHex = safeHex(
-      () => chroma(cleanHex).darken(1.25).hex(),
-      fullHex
+    // Left panel uses a deep shade of the base so it never blends into the BASE stripe
+    const panelHex = safeHex(
+      () => scaleLightness(chroma(cleanHex), 0.3).hex(),
+      '#1f1147'
     );
+    const panelIsLight = getSafeTextColor(panelHex) === '#111827';
+    const ink = panelIsLight ? '#0b0f19' : '#ffffff';
+    const inkSoft = panelIsLight ? 'rgba(11,15,25,0.66)' : 'rgba(255,255,255,0.72)';
+    const inkLine = panelIsLight ? 'rgba(11,15,25,0.22)' : 'rgba(255,255,255,0.28)';
 
-    const softTint = `${fullHex}16`;
-    const softTintStrong = `${fullHex}30`;
+    const nameSize = getNameFontSize(colorName);
 
-    // ✅ Build swatches with EXPLICIT array (no undefined)
-    const swatches = palette.map((swatch, idx) => {
-      if (!swatch || !swatch.hex) return null;  // double-guard
-      return (
-        <div
-          key={`${swatch.label}-${idx}`}
+    const stripes = palette.map((swatch, idx) => (
+      <div
+        key={`${swatch.label}-${idx}`}
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          padding: '34px 22px',
+          backgroundColor: swatch.hex,
+          color: swatch.textColor,
+        }}
+      >
+        <span
           style={{
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            width: '126px',
-            height: '178px',
-            padding: '16px',
-            borderRadius: '18px',
-            backgroundColor: swatch.hex,
-            color: swatch.textColor,
-            // ✅ Removed boxShadow with null-able value
-            border: '1px solid rgba(255,255,255,0.32)',
-            // ✅ Use marginRight instead of parent gap
-            marginRight: idx < palette.length - 1 ? '12px' : '0px',
+            fontSize: '17px',
+            fontWeight: 800,
+            letterSpacing: '0.12em',
+            opacity: 0.85,
           }}
         >
-          <div
+          {swatch.label}
+        </span>
+
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <span
             style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: '10px',
+              fontSize: '30px',
               fontWeight: 700,
-              letterSpacing: '0.12em',
-              opacity: 0.82,
+              fontFamily: 'monospace',
+              letterSpacing: '-0.03em',
             }}
           >
-            <span>{swatch.label}</span>
-            <span
-              style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '999px',
-                backgroundColor: swatch.textColor,
-                opacity: 0.72,
-              }}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span
-              style={{
-                fontSize: '14px',
-                fontWeight: 700,
-                letterSpacing: '0.03em',
-              }}
-            >
-              {swatch.hex.toUpperCase()}
-            </span>
-            <span
-              style={{
-                fontSize: '10px',
-                opacity: 0.75,
-                letterSpacing: '0.04em',
-              }}
-            >
-              HARMONY
-            </span>
-          </div>
+            {swatch.hex.toUpperCase()}
+          </span>
         </div>
-      );
-    }).filter(Boolean);  // ✅ Remove any nulls
+      </div>
+    ));
 
     return new ImageResponse(
       (
@@ -197,298 +192,117 @@ export async function GET(request: Request) {
             width: '100%',
             height: '100%',
             display: 'flex',
-            flexDirection: 'column',
-            position: 'relative',
+            flexDirection: 'row',
             overflow: 'hidden',
-            color: '#111827',
-            backgroundColor: '#f8fafc',
+            backgroundColor: panelHex,
             fontFamily: 'Arial, Helvetica, sans-serif',
           }}
         >
-          {/* Atmosphere */}
+          {/* Left panel: identity */}
           <div
             style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
+              width: '420px',
               display: 'flex',
-              background: `radial-gradient(circle at 14% 18%, ${softTintStrong}, transparent 32%), radial-gradient(circle at 88% 92%, ${softTint}, transparent 36%)`,
-            }}
-          />
-
-          {/* Orb */}
-          <div
-            style={{
-              position: 'absolute',
-              top: '-170px',
-              right: '-110px',
-              width: '440px',
-              height: '440px',
-              borderRadius: '999px',
-              border: `1px solid ${fullHex}24`,
-            }}
-          />
-
-          {/* Header */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
+              flexDirection: 'column',
               justifyContent: 'space-between',
-              padding: '42px 54px 0',
+              padding: '50px 44px',
+              backgroundColor: panelHex,
+              color: ink,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center' }}>
               <div
                 style={{
+                  width: '32px',
+                  height: '32px',
                   display: 'flex',
-                  width: '28px',
-                  height: '28px',
-                  borderRadius: '9px',
+                  borderRadius: '10px',
                   backgroundColor: fullHex,
-                  marginRight: '12px',
+                  marginRight: '13px',
                 }}
               />
               <span
                 style={{
-                  fontSize: '20px',
+                  fontSize: '28px',
                   fontWeight: 800,
                   letterSpacing: '-0.04em',
-                  color: '#0f172a',
                 }}
               >
                 whycolors.com
               </span>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                padding: '9px 14px',
-                borderRadius: '999px',
-                backgroundColor: '#ffffff',
-                border: '1px solid #e5e7eb',
-                color: '#64748b',
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.12em',
-              }}
-            >
-              COLOR INTELLIGENCE
-            </div>
-          </div>
-
-          {/* Main content */}
-          <div
-            style={{
-              display: 'flex',
-              flex: 1,
-              flexDirection: 'column',
-              padding: '38px 54px 40px',
-            }}
-          >
-            {/* Hero */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '28px',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  maxWidth: '560px',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginBottom: '14px',
-                    color: darkHex,
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    letterSpacing: '0.16em',
-                  }}
-                >
-                  <span
-                    style={{
-                      display: 'flex',
-                      width: '30px',
-                      height: '2px',
-                      backgroundColor: fullHex,
-                      marginRight: '9px',
-                    }}
-                  />
-                  COLOR STUDY
-                </div>
-
-                <h1
-                  style={{
-                    margin: 0,
-                    color: '#0f172a',
-                    fontSize: colorName.length > 12 ? '44px' : '58px',
-                    lineHeight: 1,
-                    fontWeight: 800,
-                    letterSpacing: '-0.065em',
-                  }}
-                >
-                  {colorName} Color Palette
-                </h1>
-
-                <p
-                  style={{
-                    margin: '14px 0 0 0',
-                    color: '#64748b',
-                    fontSize: '20px',
-                    lineHeight: 1.25,
-                  }}
-                >
-                  A considered palette built around one defining color.
-                </p>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: '14px 18px 14px 14px',
-                  borderRadius: '22px',
-                  backgroundColor: '#ffffff',
-                  border: '1px solid #e5e7eb',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    width: '82px',
-                    height: '82px',
-                    borderRadius: '20px',
-                    backgroundColor: fullHex,
-                    marginRight: '16px',
-                  }}
-                />
-
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span
-                    style={{
-                      color: '#0b0d0f',
-                      fontSize: '10px',
-                      fontWeight: 800,
-                      letterSpacing: '0.14em',
-                      marginBottom: '5px',
-                    }}
-                  >
-                    PRIMARY COLOR
-                  </span>
-                  <span
-                    style={{
-                      color: '#0f172a',
-                      fontSize: '22px',
-                      fontWeight: 800,
-                      fontFamily: 'monospace',
-                    }}
-                  >
-                    {fullHex}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Palette card */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                padding: '18px',
-                borderRadius: '26px',
-                backgroundColor: '#ffffff',
-                border: '1px solid rgba(148,163,184,0.24)',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: '14px',
-                  padding: '0 3px',
-                }}
-              >
-                <span
-                  style={{
-                    color: '#334155',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    letterSpacing: '0.14em',
-                  }}
-                >
-                  HARMONIOUS PALETTE
-                </span>
-                <span
-                  style={{
-                    color: '#94a3b8',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                  }}
-                >
-                  {palette.length} curated tones
-                </span>
-              </div>
-
-              {/* ✅ No `gap` — use marginRight on children */}
-              <div style={{ display: 'flex' }}>
-                {swatches}
-              </div>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 54px 32px',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                color: '#94a3b8',
-                fontSize: '12px',
-                fontWeight: 600,
-              }}
-            >
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span
                 style={{
-                  display: 'flex',
-                  width: '7px',
-                  height: '7px',
-                  borderRadius: '999px',
-                  backgroundColor: fullHex,
-                  marginRight: '8px',
+                  fontSize: '20px',
+                  fontWeight: 800,
+                  letterSpacing: '0.18em',
+                  color: inkSoft,
+                  marginBottom: '14px',
                 }}
-              />
-              Generated palette
+              >
+                COLOR PALETTE
+              </span>
+
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: `${nameSize}px`,
+                  lineHeight: 1,
+                  fontWeight: 800,
+                  letterSpacing: '-0.055em',
+                }}
+              >
+                {colorName}
+              </h1>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  marginTop: '22px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    display: 'flex',
+                    borderRadius: '999px',
+                    backgroundColor: fullHex,
+                    border: `3px solid ${inkLine}`,
+                    marginRight: '12px',
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: '34px',
+                    fontWeight: 700,
+                    fontFamily: 'monospace',
+                    letterSpacing: '-0.03em',
+                    color: inkSoft,
+                  }}
+                >
+                  {fullHex}
+                </span>
+              </div>
             </div>
 
             <span
               style={{
-                color: '#0d1013',
-                fontSize: '13px',
+                fontSize: '20px',
                 fontWeight: 700,
+                color: inkSoft,
               }}
             >
-              whycolors.com
+              {`${palette.length} harmonious tones`}
             </span>
+          </div>
+
+          {/* Right: palette stripes */}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'row' }}>
+            {stripes}
           </div>
         </div>
       ),

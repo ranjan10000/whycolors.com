@@ -258,9 +258,7 @@ export default async function ColorPalettePage({
           </div>
 
           {/* Right: SocialShare — client-rendered */}
-          <div className="flex-shrink-0">
-            <SocialShare hex={cleanHex} colorName={colorName} />
-          </div>
+       
         </nav>
 
         {/* ============================================================

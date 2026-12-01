@@ -11,7 +11,7 @@ import {
   hexToRgb,
 } from '@/lib/color-utils';
 import ShadesClient from '@/components/shades/ShadesClient';
-import SocialShare from '@/components/color/SocialShare';
+
 
 
 interface ShadesPageProps {
@@ -111,9 +111,7 @@ export default async function ShadesPage({ params }: ShadesPageProps) {
             ✅ FIX 2: Removed hardcoded isDark={false}
             SocialShare now reads theme via useTheme() internally.
           */}
-          <div className="flex-shrink-0">
-            <SocialShare hex={cleanHex} colorName={colorName} />
-          </div>
+      
         </nav>
 
         {/* ============================================================

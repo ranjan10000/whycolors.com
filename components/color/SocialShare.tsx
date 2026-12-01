@@ -3,35 +3,44 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Share2, Link2, Check, X } from 'lucide-react';
-import { useTheme } from '@/contexts/ThemeContext'; // ✅ NEW IMPORT
+import { useTheme } from '@/contexts/ThemeContext';
 
 interface SocialShareProps {
   hex: string;
   colorName: string;
-  isDark?: boolean; // ✅ FIX 1: Made optional
+  isDark?: boolean;
+}
+
+function buildShareUrl(hex: string): string {
+  const cleanHex = hex.replace('#', '').toLowerCase();
+  return cleanHex
+    ? `https://www.whycolors.com/color/palettes/${cleanHex}`
+    : '';
 }
 
 export default function SocialShare({
   hex,
   colorName,
-  isDark: isDarkProp, // ✅ FIX 2: Rename prop to avoid name clash
+  isDark: isDarkProp,
 }: SocialShareProps) {
-  // ✅ FIX 3: Fallback to ThemeContext if prop not passed
   const { isDark: isDarkContext } = useTheme();
   const isDark = isDarkProp ?? isDarkContext;
 
   const [copied, setCopied] = useState(false);
   const [showShare, setShowShare] = useState(false);
-  const [shareUrl, setShareUrl] = useState(''); // ✅ FIX 4: SSR-safe URL state
+
+  // ✅ Lazy initializer — first render-லயே URL set
+  const [shareUrl, setShareUrl] = useState(() => buildShareUrl(hex));
+
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const fullHex = `#${hex.toUpperCase()}`;
   const shareText = `🎨 Check out this beautiful color ${fullHex} (${colorName})!`;
 
-  // ✅ FIX 5: Set shareUrl after mount (avoids SSR mismatch)
+  // ✅ hex மாறும்போது URL update
   useEffect(() => {
-    setShareUrl(window.location.href);
-  }, []);
+    setShareUrl(buildShareUrl(hex));
+  }, [hex]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -139,7 +148,6 @@ export default function SocialShare({
 
   return (
     <div className="relative inline-block" ref={dropdownRef}>
-      {/* Main Share Button */}
       <button
         onClick={handleShare}
         className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border transition-all hover:scale-105 active:scale-95 whitespace-nowrap ${
@@ -153,23 +161,15 @@ export default function SocialShare({
         <span className="text-sm font-medium">Share</span>
       </button>
 
-      {/* Share Options Dropdown */}
       {showShare && (
         <div
           className={`absolute right-0 mt-2 w-72 rounded-2xl border shadow-2xl p-3 z-50 ${
-            isDark
-              ? 'bg-[#1a1a2e] border-white/20'
-              : 'bg-white border-gray-200'
+            isDark ? 'bg-[#1a1a2e] border-white/20' : 'bg-white border-gray-200'
           }`}
-          style={{
-            minWidth: '280px',
-            maxHeight: '500px',
-            overflowY: 'auto',
-          }}
+          style={{ minWidth: '280px', maxHeight: '500px', overflowY: 'auto' }}
           role="menu"
         >
           <div className="flex flex-col gap-1">
-            {/* Header */}
             <div
               className={`px-2 py-1 mb-1 text-xs font-semibold uppercase tracking-wider ${
                 isDark ? 'text-gray-400' : 'text-gray-700'
@@ -182,15 +182,11 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('facebook')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              <span className="text-[#1877f2]">
-                <SocialIcons.Facebook />
-              </span>
+              <span className="text-[#1877f2]"><SocialIcons.Facebook /></span>
               <span className="text-sm font-medium">Facebook</span>
             </button>
 
@@ -198,13 +194,10 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('twitter')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              {/* ✅ FIX 6: use isDark state instead of Tailwind dark: */}
               <span className={isDark ? 'text-white' : 'text-[#000000]'}>
                 <SocialIcons.Twitter />
               </span>
@@ -215,15 +208,11 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('linkedin')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              <span className="text-[#0a66c2]">
-                <SocialIcons.LinkedIn />
-              </span>
+              <span className="text-[#0a66c2]"><SocialIcons.LinkedIn /></span>
               <span className="text-sm font-medium">LinkedIn</span>
             </button>
 
@@ -231,15 +220,11 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('pinterest')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              <span className="text-[#E60023]">
-                <SocialIcons.Pinterest />
-              </span>
+              <span className="text-[#E60023]"><SocialIcons.Pinterest /></span>
               <span className="text-sm font-medium">Pinterest</span>
             </button>
 
@@ -247,15 +232,11 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('whatsapp')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              <span className="text-[#25D366]">
-                <SocialIcons.WhatsApp />
-              </span>
+              <span className="text-[#25D366]"><SocialIcons.WhatsApp /></span>
               <span className="text-sm font-medium">WhatsApp</span>
             </button>
 
@@ -263,15 +244,11 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('telegram')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              <span className="text-[#26A5E4]">
-                <SocialIcons.Telegram />
-              </span>
+              <span className="text-[#26A5E4]"><SocialIcons.Telegram /></span>
               <span className="text-sm font-medium">Telegram</span>
             </button>
 
@@ -279,24 +256,15 @@ export default function SocialShare({
             <button
               onClick={() => handleSocialShare('email')}
               className={`flex items-center gap-3 p-2.5 rounded-xl transition-all w-full ${
-                isDark
-                  ? 'hover:bg-white/10 text-gray-200'
-                  : 'hover:bg-gray-100 text-gray-700'
+                isDark ? 'hover:bg-white/10 text-gray-200' : 'hover:bg-gray-100 text-gray-700'
               }`}
               role="menuitem"
             >
-              <span className="text-[#EA4335]">
-                <SocialIcons.Email />
-              </span>
+              <span className="text-[#EA4335]"><SocialIcons.Email /></span>
               <span className="text-sm font-medium">Email</span>
             </button>
 
-            {/* Divider */}
-            <div
-              className={`my-2 border-t ${
-                isDark ? 'border-white/10' : 'border-gray-200'
-              }`}
-            />
+            <div className={`my-2 border-t ${isDark ? 'border-white/10' : 'border-gray-200'}`} />
 
             {/* Copy Link */}
             <button
@@ -315,9 +283,7 @@ export default function SocialShare({
               {copied ? (
                 <>
                   <Check className="w-5 h-5" />
-                  <span className="text-sm font-medium">
-                    Copied to clipboard!
-                  </span>
+                  <span className="text-sm font-medium">Copied to clipboard!</span>
                 </>
               ) : (
                 <>
@@ -327,14 +293,8 @@ export default function SocialShare({
               )}
             </button>
 
-            {/* Divider */}
-            <div
-              className={`my-1 border-t ${
-                isDark ? 'border-white/10' : 'border-gray-200'
-              }`}
-            />
+            <div className={`my-1 border-t ${isDark ? 'border-white/10' : 'border-gray-200'}`} />
 
-            {/* Close button */}
             <button
               onClick={() => setShowShare(false)}
               className={`flex items-center justify-center gap-2 p-2 rounded-xl transition-all w-full ${

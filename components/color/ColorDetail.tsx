@@ -31,6 +31,7 @@ import GradientGenerator from './GradientGenerator';
 import ColorShadesTailwind from './ColorShadesTailwind';
 import ColorDynamicFAQ from './ColorDynamicFAQ';
 import ColorChart from './ColorChart';
+import SocialShare from '@/components/color/SocialShare';
 
 interface ColorDetailProps {
   hex: string;
@@ -246,7 +247,7 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Hero Banner Header */}
         <header
-          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-6 sm:p-8 shadow-lg transition-all duration-300 ${
+          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-3 sm:p-8 shadow-lg transition-all duration-300 ${
             isDark
               ? 'bg-[#131322]/80 border-white/10 shadow-2xl'
               : 'bg-white/90 border-gray-200 shadow-lg'
@@ -257,6 +258,12 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
             style={{ backgroundColor: fullHex }}
             aria-hidden="true"
           />
+           <div className="relative z-10 flex justify-end mb-4">
+    <SocialShare
+      hex={hex}
+      colorName={colorName}
+    />
+  </div>
 
           <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center gap-8 justify-between">
             <div className="flex flex-col sm:flex-row items-center gap-6 w-full lg:w-auto">
@@ -445,6 +452,7 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
             </div>
           </div>
         </header>
+
 
         {/* Recent Color History */}
         {recentColors.length > 0 && (

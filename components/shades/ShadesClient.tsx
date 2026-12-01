@@ -5,6 +5,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useColor } from '@/context/ColorContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import ShadesFAQ from '@/components/shades/ShadesFAQ';
+import SocialShare from '@/components/color/SocialShare';
 import {
   Copy,
   Check,
@@ -591,10 +592,11 @@ export default function ShadesClient({
         isDark ? 'bg-[#090911] text-gray-100' : 'bg-gray-50 text-gray-800'
       }`}
     >
+        
       <div className="max-w-7xl mx-auto space-y-6">
         {/* HERO + HEADER */}
         <header
-          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-6 sm:p-8 shadow-lg transition-all duration-300 ${
+          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-3 sm:p-8 shadow-lg transition-all duration-300 ${
             isDark
               ? 'bg-[#131322]/80 border-white/10 shadow-2xl'
               : 'bg-white/90 border-gray-200 shadow-lg'
@@ -605,6 +607,7 @@ export default function ShadesClient({
             style={{ backgroundColor: fullHex }}
             aria-hidden="true"
           />
+ 
 
           <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center gap-8 justify-between">
             <div className="flex flex-col sm:flex-row items-center gap-6 w-full lg:w-auto">
@@ -740,66 +743,42 @@ export default function ShadesClient({
             </div>
 
             {/* COLOR FORMAT DATA */}
-            {/* COLOR FORMAT DATA */}
+{/* COLOR FORMAT DATA */}
 <div
-  className="grid grid-cols-1 sm:grid-cols-4 lg:grid-cols-2 gap-3 w-full lg:w-auto min-w-[280px]"
+  className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[320px]"
   role="group"
   aria-label="Color format values"
 >
   {formatData.map((item) => {
-    const isCopied =
-      copiedId === item.format &&
-      copiedFormat === item.format;
+    const isCopied = copiedId === item.format && copiedFormat === item.format;
 
     return (
       <div
         key={item.label}
-        onClick={() =>
-          item.value &&
-          handleCopy(item.value, item.format, item.format)
-        }
+        onClick={() => item.value && handleCopy(item.value, item.format, item.format)}
         className={`group border rounded-xl p-3 transition-all ${
           isDark
             ? 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 hover:border-white/30'
             : 'bg-gray-50 hover:bg-gray-100 border-gray-200 hover:border-[#7c3aed]/30'
-        } ${
-          item.value
-            ? 'cursor-pointer'
-            : 'opacity-50 cursor-not-allowed'
-        }`}
+        } ${item.value ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
         role="button"
         tabIndex={item.value ? 0 : -1}
-        aria-label={
-          item.value
-            ? `Copy ${item.label} value ${item.value}`
-            : `${item.label} not available`
-        }
+        aria-label={item.value ? `Copy ${item.label} value ${item.value}` : `${item.label} not available`}
         onKeyDown={(e) => {
-          if (
-            (e.key === 'Enter' || e.key === ' ') &&
-            item.value
-          ) {
+          if ((e.key === 'Enter' || e.key === ' ') && item.value) {
             e.preventDefault();
             handleCopy(item.value, item.format, item.format);
           }
         }}
       >
         <div className="flex justify-between items-center mb-1">
-          <span
-            className={`text-[10px] font-bold uppercase tracking-widest ${
-              isDark ? 'text-gray-200' : 'text-gray-700'
-            }`}
-          >
+          <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? 'text-gray-200' : 'text-gray-700'}`}>
             {item.label}
           </span>
-
           {item.value && (
             <div className="flex items-center gap-1">
               {isCopied ? (
-                <Check
-                  className="w-3 h-3 text-emerald-400"
-                  aria-hidden="true"
-                />
+                <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
               ) : (
                 <Copy
                   className={`w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity ${
@@ -811,12 +790,7 @@ export default function ShadesClient({
             </div>
           )}
         </div>
-
-        <p
-          className={`font-mono text-xs sm:text-sm font-medium truncate ${
-            isDark ? 'text-white' : 'text-gray-800'
-          }`}
-        >
+        <p className={`font-mono text-xs sm:text-sm font-medium truncate ${isDark ? 'text-white' : 'text-gray-800'}`}>
           {item.value || '—'}
         </p>
       </div>
@@ -824,6 +798,9 @@ export default function ShadesClient({
   })}
 </div>
           </div>
+           <div className="relative z-10 flex justify-end mt-4 pt-4 border-t border-white/10">
+    <SocialShare hex={hex} colorName={colorName} />
+  </div>
         </header>
 
         {/* SEARCH + FILTER */}

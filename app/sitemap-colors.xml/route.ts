@@ -1,59 +1,55 @@
-// app/sitemap-colors.xml/route.ts
+
 import { getColorPageColors } from '@/lib/color-cache.server';
 
 const baseUrl = 'https://www.whycolors.com';
 
 export async function GET() {
   try {
-    // Get 7,500 colors for sitemap
     const colors = getColorPageColors();
-    
-    console.log(`📦 Generating color sitemap with ${colors.length} entries`);
 
-    // Split into chunks for better performance
-    const chunkSize = 5000;
-    const chunks = [];
-    for (let i = 0; i < colors.length; i += chunkSize) {
-      chunks.push(colors.slice(i, i + chunkSize));
-    }
+    console.log(`Generating color sitemap with ${colors.length} entries`);
 
-    // Create sitemap with all colors
     const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  ${colors.map(hex => `
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+
+  ${colors.map((hex) => {
+    const color = hex.toLowerCase();
+
+    return `
   <url>
-    <loc>${baseUrl}/color/${hex.toLowerCase()}</loc>
-    <lastmod>${new Date().toISOString()}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  `).join('')}
+    <loc>${baseUrl}/color/${color}</loc>
+    <image:image>
+      <image:loc>${baseUrl}/api/og/color?hex=${color}</image:loc>
+    </image:image>
+  </url>`;
+  }).join('')}
+
 </urlset>`;
 
     return new Response(sitemap, {
       headers: {
-        'Content-Type': 'application/xml',
+        'Content-Type': 'application/xml; charset=utf-8',
         'Cache-Control': 'public, max-age=3600',
       },
     });
+
   } catch (error) {
     console.error('Error generating color sitemap:', error);
-    // Return empty sitemap on error
-    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${baseUrl}/color</loc>
-    <lastmod>${new Date().toISOString()}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-</urlset>`;
-    
-    return new Response(sitemap, {
-      headers: {
-        'Content-Type': 'application/xml',
-        'Cache-Control': 'public, max-age=3600',
-      },
-    });
+
+    return new Response(
+      `<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+</urlset>`,
+      {
+        headers: {
+          'Content-Type': 'application/xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      }
+    );
   }
 }

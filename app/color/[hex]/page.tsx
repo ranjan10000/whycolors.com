@@ -122,9 +122,7 @@ export default async function ColorPage({ params }: ColorPageProps) {
             ✅ FIX 2: Removed hardcoded isDark={false}
             SocialShare now reads theme via useTheme() internally.
           */}
-          <div className="flex-shrink-0">
-            <SocialShare hex={cleanHex} colorName={colorName} />
-          </div>
+        
         </nav>
 
         {/* ============================================================
