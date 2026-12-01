@@ -507,7 +507,7 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
 
         {/* Interactive Color Wheel */}
         <section
-          className={`border rounded-2xl p-4 shadow-sm ${
+          className={`border rounded-2xl p-2 shadow-sm ${
             isDark
               ? 'bg-[#131322]/80 border-white/10'
               : 'bg-white/90 border-gray-200'

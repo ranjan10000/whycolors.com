@@ -312,52 +312,59 @@ export default function ColorChart({
           ? 'bg-white/5 border-white/10 backdrop-blur-sm' 
           : 'bg-gray-50/50 border-gray-200/50 backdrop-blur-sm'
       }`}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div
-              className="relative w-14 h-14 rounded-xl shadow-lg transition-all duration-300 overflow-hidden"
-              style={{ backgroundColor: `#${cleanCurrentHex}` }}
-            >
-              <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <p className={`text-[10px] font-bold tracking-widest uppercase ${
-                  isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}>
-                  Current Selection
-                </p>
-                <Eye className="w-3 h-3 text-violet-400" />
-              </div>
-              <div className="flex items-center gap-3 mt-0.5">
-                <p className={`font-mono text-lg sm:text-2xl font-bold tracking-tight ${
-                  isDark ? 'text-white' : 'text-gray-900'
-                }`}>
-                  #{cleanCurrentHex}
-                </p>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                  isDark ? 'bg-white/10 text-gray-300' : 'bg-gray-200 text-gray-700'
-                }`}>
-                  {dynamicPalette.find(c => c.hex.toUpperCase() === cleanCurrentHex.toUpperCase())?.name || 'Custom'}
-                </span>
-              </div>
-            </div>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-4">
+  {/* Left: Color Preview + Info */}
+  <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto min-w-0">
+    {/* Color Swatch */}
+    <div
+      className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-xl shadow-lg transition-all duration-300 overflow-hidden flex-shrink-0"
+      style={{ backgroundColor: `#${cleanCurrentHex}` }}
+    >
+      <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent" />
+    </div>
 
-          <div className="flex items-center gap-3">
-            {copiedHex === cleanCurrentHex && (
-              <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-500 bg-emerald-500/10 px-3 py-1.5 rounded-full">
-                <Check className="w-3.5 h-3.5" />
-                Copied!
-              </span>
-            )}
-            <div className={`p-2 rounded-lg ${
-              isDark ? 'bg-white/5' : 'bg-gray-100'
-            }`}>
-              <Droplet className={`w-4 h-4 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
-            </div>
-          </div>
-        </div>
+    {/* Info — HEX + Name */}
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center gap-2">
+        <p className={`text-[10px] font-bold tracking-widest uppercase truncate ${
+          isDark ? 'text-gray-400' : 'text-gray-500'
+        }`}>
+          Current Selection
+        </p>
+        <Eye className="w-3 h-3 text-violet-400 flex-shrink-0" />
+      </div>
+
+      {/* ✅ HEX + Name — Mobile-ல flex-wrap */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-0.5">
+        <p className={`font-mono text-base sm:text-lg md:text-2xl font-bold tracking-tight truncate ${
+          isDark ? 'text-white' : 'text-gray-900'
+        }`}>
+          #{cleanCurrentHex}
+        </p>
+        <span className={`text-[10px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full font-medium truncate max-w-[120px] ${
+          isDark ? 'bg-white/10 text-gray-300' : 'bg-gray-200 text-gray-700'
+        }`}>
+          {dynamicPalette.find(c => c.hex.toUpperCase() === cleanCurrentHex.toUpperCase())?.name || 'Custom'}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  {/* Right: Status + Icon */}
+  <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end sm:justify-start flex-shrink-0">
+    {copiedHex === cleanCurrentHex && (
+      <span className="flex items-center gap-1.5 text-[10px] sm:text-xs font-medium text-emerald-500 bg-emerald-500/10 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full whitespace-nowrap">
+        <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
+        Copied!
+      </span>
+    )}
+    <div className={`p-1.5 sm:p-2 rounded-lg flex-shrink-0 ${
+      isDark ? 'bg-white/5' : 'bg-gray-100'
+    }`}>
+      <Droplet className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
+    </div>
+  </div>
+</div>
       </div>
 
       {/* Decorative Gradient Border */}

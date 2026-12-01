@@ -1,8 +1,16 @@
 // app/color/palettes/[hex]/PaletteClient.tsx
 'use client';
 
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import type { ChangeEvent, KeyboardEvent } from 'react';
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  memo,
+  startTransition,
+} from 'react';
+import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
 
 import { useTheme } from '@/contexts/ThemeContext';
 import Link from 'next/link';
@@ -36,10 +44,27 @@ type HistoryMode = 'push' | 'replace' | 'none';
 const COPY_TIMEOUT = 2000;
 const COLOR_PICKER_ID = 'palette-color-picker';
 const DEBOUNCE_DELAY = 300;
+const PICKER_PALETTE_DELAY = 120;
 
 /* ------------------------------------------------------------------ */
-/* Helpers (unchanged)                                                 */
+/* Helpers                                                             */
 /* ------------------------------------------------------------------ */
+
+// ✅ Color name cache — getColorNameFromHex oru color-kku oru thadava mattum
+const nameCache = new Map<string, string>();
+function cachedColorName(hex: string): string {
+  const key = hex.toLowerCase();
+  let name = nameCache.get(key);
+  if (name === undefined) {
+    name = getColorNameFromHex(hex);
+    if (nameCache.size > 2000) {
+      const firstKey = nameCache.keys().next().value;
+      if (firstKey) nameCache.delete(firstKey);
+    }
+    nameCache.set(key, name);
+  }
+  return name;
+}
 
 function hexToRgb(hexValue: string): [number, number, number] | null {
   const clean = hexValue.replace('#', '').trim();
@@ -164,7 +189,7 @@ function hexToHsl(hexValue: string): string | null {
 }
 
 /* ------------------------------------------------------------------ */
-/* LazyPaletteSection — scroll-ல load ஆகும்                          */
+/* LazyPaletteSection — scroll pannum pothu mattum load aagum         */
 /* ------------------------------------------------------------------ */
 
 function LazyPaletteSection({
@@ -178,7 +203,7 @@ function LazyPaletteSection({
   label: string;
   isDark: boolean;
   viewMode: ViewMode;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const [isVisible, setIsVisible] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
@@ -187,7 +212,6 @@ function LazyPaletteSection({
     const el = sectionRef.current;
     if (!el || isVisible) return;
 
-    // ✅ IntersectionObserver — screen-க்கு வரும்போது மட்டும்
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0].isIntersecting) {
@@ -195,7 +219,7 @@ function LazyPaletteSection({
           observer.disconnect();
         }
       },
-      { rootMargin: '200px 0px' } // ✅ 200px முன்னாடியே (smooth scroll)
+      { rootMargin: '200px 0px' }
     );
 
     observer.observe(el);
@@ -212,7 +236,6 @@ function LazyPaletteSection({
       {isVisible ? (
         children
       ) : (
-        // 🦴 Placeholder — scroll வரைக்கும் skeleton
         <div className="animate-pulse" aria-hidden="true">
           <div
             className={`flex items-center justify-between pb-3 mb-4 border-b ${
@@ -244,7 +267,162 @@ function LazyPaletteSection({
 }
 
 /* ------------------------------------------------------------------ */
-/* Details modal (unchanged)                                           */
+/* PaletteBody — memoized swatches / gradient                          */
+/* ------------------------------------------------------------------ */
+
+interface PaletteBodyProps {
+  typeId: string;
+  colors: string[];
+  viewMode: ViewMode;
+  baseColor: string;
+  copiedColor: string | null;
+  textColorMap: Map<string, string>;
+  onCopy: (color: string) => void;
+  onDetail: (color: string) => void;
+}
+
+const PaletteBody = memo(function PaletteBody({
+  typeId,
+  colors,
+  viewMode,
+  baseColor,
+  copiedColor,
+  textColorMap,
+  onCopy,
+  onDetail,
+}: PaletteBodyProps) {
+  const baseLower = baseColor.toLowerCase();
+
+  if (viewMode === 'swatches') {
+    return (
+      <div className="flex flex-col sm:flex-row overflow-hidden rounded-2xl">
+        {colors.map((color, i) => {
+          const isCopied = copiedColor === color;
+          const isBase = color.toLowerCase() === baseLower;
+          const textColor = textColorMap.get(color.toLowerCase()) ?? '#17191D';
+          const rgb = hexToRgb(color);
+          const name = cachedColorName(color);
+          return (
+            <div
+              key={`${typeId}-${color}-${i}`}
+              className="group relative h-20 sm:h-60 sm:flex-1 sm:hover:flex-[2.2] sm:focus-within:flex-[2.2] transition-[flex] duration-300 ease-out motion-reduce:transition-none min-w-0"
+              style={{ backgroundColor: color, color: textColor }}
+            >
+              <button
+                type="button"
+                onClick={() => onCopy(color)}
+                aria-label={`Copy ${color}`}
+                className="absolute inset-0 w-full h-full"
+                style={{ outlineColor: textColor }}
+              />
+              <div className="pointer-events-none absolute inset-0 flex items-end justify-between gap-3 p-3 sm:p-4">
+                {isBase && (
+                  <span
+                    className="absolute top-3 left-3 sm:left-4 text-xs font-semibold px-2 py-0.5 rounded-full"
+                    style={{ border: `1px solid ${textColor}` }}
+                  >
+                    Base
+                  </span>
+                )}
+                <span className="min-w-0">
+                  <span className="block font-mono text-sm sm:text-base font-bold truncate">
+                    {color.toUpperCase()}
+                  </span>
+                  <span className="block text-xs opacity-80 truncate sm:max-h-0 sm:opacity-0 sm:group-hover:max-h-12 sm:group-hover:opacity-80 transition-all duration-300">
+                    {name}
+                    {rgb ? ` · ${rgb.join(', ')}` : ''}
+                  </span>
+                </span>
+                <span className="shrink-0 flex items-center gap-1">
+                  <span
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-full sm:opacity-0 sm:group-hover:opacity-100"
+                    style={{ backgroundColor: `${textColor}22` }}
+                    aria-hidden="true"
+                  >
+                    {isCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onDetail(color)}
+                    aria-haspopup="dialog"
+                    title={`More details about ${color.toUpperCase()}`}
+                    aria-label={`More details about ${color.toUpperCase()}`}
+                    className="pointer-events-auto inline-flex items-center justify-center w-8 h-8 rounded-full sm:opacity-0 sm:group-hover:opacity-100 hover:scale-110"
+                    style={{ backgroundColor: `${textColor}22`, outlineColor: textColor }}
+                  >
+                    <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full overflow-x-auto sm:overflow-visible">
+      <div
+        className="relative h-28 sm:h-36 rounded-2xl overflow-hidden"
+        style={{
+          background: `linear-gradient(to right, ${colors.join(', ')})`,
+          minWidth: `${colors.length * 72}px`,
+        }}
+      >
+        <div
+          className="absolute inset-0 grid"
+          style={{ gridTemplateColumns: `repeat(${colors.length}, 1fr)` }}
+        >
+          {colors.map((color, i) => {
+            const isBase = color.toLowerCase() === baseLower;
+            const isCopied = copiedColor === color;
+            const textColor = textColorMap.get(color.toLowerCase()) ?? '#17191D';
+            return (
+              <div
+                key={`${typeId}-${color}-${i}`}
+                className="group/color relative"
+                style={{ color: textColor }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onCopy(color)}
+                  aria-label={`Copy ${color}`}
+                  className="absolute inset-0 w-full h-full"
+                  style={{ outlineColor: textColor }}
+                />
+                <span className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[11px] sm:text-xs font-mono font-bold opacity-0 group-hover/color:opacity-100 transition-opacity whitespace-nowrap">
+                  {isCopied ? 'Copied' : color.toUpperCase()}
+                </span>
+                {isBase && (
+                  <span
+                    className="pointer-events-none absolute top-2 left-2 w-2 h-2 rounded-full"
+                    style={{ backgroundColor: textColor }}
+                    aria-label="Base color"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => onDetail(color)}
+                  aria-haspopup="dialog"
+                  title={`More details about ${color.toUpperCase()}`}
+                  aria-label={`More details about ${color.toUpperCase()}`}
+                  className="absolute top-1 right-1 inline-flex items-center justify-center w-7 h-7 rounded-full opacity-0 group-hover/color:opacity-100"
+                  style={{ backgroundColor: `${textColor}22`, outlineColor: textColor }}
+                >
+                  <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* Details modal                                                       */
 /* ------------------------------------------------------------------ */
 
 interface ColorDetailsModalProps {
@@ -259,7 +437,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
   const closeRef = useRef<HTMLButtonElement>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const name = getColorNameFromHex(color);
+  const name = cachedColorName(color);
   const rgb = hexToRgb(color);
   const hsl = hexToHsl(color);
   const textColor = getTextColor(color);
@@ -305,7 +483,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 sm:p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -313,29 +491,40 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
         role="dialog"
         aria-modal="true"
         aria-label={`${name} color details`}
-        className={`w-full sm:max-w-sm overflow-hidden rounded-t-3xl sm:rounded-3xl shadow-2xl ${
+        className={`flex w-full flex-col overflow-hidden shadow-2xl rounded-t-3xl sm:rounded-3xl sm:max-w-sm max-h-[92vh] max-h-[92dvh] sm:max-h-[90dvh] ${
           isDark ? 'bg-[#14141f] text-white' : 'bg-white text-gray-900'
         }`}
       >
-        <div className="relative h-36 flex items-end p-5" style={{ backgroundColor: color, color: textColor }}>
+        {/* Header — fixed, scroll aagaadhu */}
+        <div
+          className="relative flex h-28 sm:h-36 shrink-0 items-end p-4 sm:p-5"
+          style={{ backgroundColor: color, color: textColor }}
+        >
+          {/* Mobile bottom-sheet handle */}
+          <span
+            className="sm:hidden absolute top-2 left-1/2 -translate-x-1/2 h-1 w-10 rounded-full"
+            style={{ backgroundColor: `${textColor}55` }}
+            aria-hidden="true"
+          />
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="absolute top-3 right-3 inline-flex items-center justify-center w-9 h-9 rounded-full"
+            className="absolute top-3 right-3 inline-flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-full"
             style={{ backgroundColor: `${textColor}22`, outlineColor: textColor }}
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
-          <p className="text-2xl font-bold leading-tight">{name}</p>
+          <p className="min-w-0 pr-12 text-xl sm:text-2xl font-bold leading-tight break-words">{name}</p>
         </div>
 
-        <div className="p-5 space-y-2">
+        {/* Body — chinna screen-la scroll aagum, iOS safe-area padding */}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-2">
           {rows.map(({ key, value }) => (
             <div
               key={key}
-              className={`flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 ${isDark ? 'bg-white/5' : 'bg-gray-100'}`}
+              className={`flex items-center justify-between gap-3 rounded-xl px-3 sm:px-4 py-2.5 ${isDark ? 'bg-white/5' : 'bg-gray-100'}`}
             >
               <div className="min-w-0">
                 <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>{key}</p>
@@ -345,7 +534,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
                 type="button"
                 onClick={() => copyValue(key, value)}
                 aria-label={`Copy ${key} value`}
-                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 min-h-10 sm:min-h-0 sm:py-1.5 text-xs font-semibold ${
                   copiedKey === key
                     ? 'bg-emerald-500 text-white'
                     : isDark
@@ -367,7 +556,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
           <button
             type="button"
             onClick={() => onUseAsBase(color)}
-            className={`mt-4 flex w-full items-center justify-center rounded-full text-sm font-semibold px-5 py-3 ${
+            className={`mt-4 flex w-full min-h-12 items-center justify-center rounded-full text-sm font-semibold px-5 py-3 ${
               isDark ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-900'
             }`}
           >
@@ -377,7 +566,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
           <Link
             href={`/color/${cleanHex}`}
             onClick={onClose}
-            className="mt-2 flex items-center justify-center rounded-full bg-[#7c3aed] hover:bg-[#6d31d4] text-white text-sm font-semibold px-5 py-3"
+            className="mt-2 flex w-full min-h-12 items-center justify-center rounded-full bg-[#7c3aed] hover:bg-[#6d31d4] text-white text-sm font-semibold px-5 py-3"
           >
             More details
           </Link>
@@ -416,22 +605,17 @@ export default function PaletteClient({
   const copyAllTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const paletteCache = useRef(new Map<string, PaletteType[]>());
   const currentColorRef = useRef(currentColor);
-  const isPickerChangeRef = useRef(false);
   const paletteLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     currentColorRef.current = currentColor;
   }, [currentColor]);
 
-  /* ---------------- Dynamic H1 + breadcrumb + title ---------------- */
+  /* ---------------- Dynamic breadcrumb + title (H1 ippo component-kulla) ---------------- */
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const h1Name = document.getElementById('palette-h1-name');
-    const h1Hex = document.getElementById('palette-h1-hex');
     const breadcrumbDot = document.getElementById('palette-breadcrumb-dot');
     const breadcrumbHex = document.getElementById('palette-breadcrumb-hex');
-    if (h1Name) h1Name.textContent = currentColorName;
-    if (h1Hex) h1Hex.textContent = currentColor;
     if (breadcrumbDot) breadcrumbDot.style.backgroundColor = currentColor;
     if (breadcrumbHex) breadcrumbHex.textContent = currentColor;
     document.title = `${currentColorName} Color Palettes (${currentColor})`;
@@ -491,10 +675,14 @@ export default function PaletteClient({
         }
 
         setCurrentColor(normalized);
-        setCurrentColorName(getColorNameFromHex(normalized));
-        setPaletteTypes(generatePalettesForColor(normalized));
         setInputValue(display);
         updateBrowserUrl(normalized, historyMode);
+
+        // Heavy work — low priority
+        startTransition(() => {
+          setCurrentColorName(cachedColorName(normalized));
+          setPaletteTypes(generatePalettesForColor(normalized));
+        });
       } catch (error) {
         console.error('Error updating palette:', error);
       }
@@ -502,7 +690,7 @@ export default function PaletteClient({
     [generatePalettesForColor, updateBrowserUrl]
   );
 
-  /* ---------------- Picker — instant hero + lazy palettes ---------------- */
+  /* ---------------- Picker — instant hero, debounced palettes ---------------- */
   const handlePickerChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
       const cleanHex = e.target.value.replace('#', '');
@@ -511,33 +699,34 @@ export default function PaletteClient({
       const normalized = normalizeHex(`#${cleanHex}`);
       const display = `#${normalized.replace('#', '').toUpperCase()}`;
 
-      // ✅ INSTANT: hero
+      // ✅ Instant: hero color + input + H1 name
       setCurrentColor(normalized);
-      setCurrentColorName(getColorNameFromHex(normalized));
+      setCurrentColorName(cachedColorName(normalized));
       setInputValue(display);
 
-      // ✅ Cache hit → உடனே update
-      const cacheKey = normalized.toLowerCase();
-      if (paletteCache.current.has(cacheKey)) {
-        setPaletteTypes(paletteCache.current.get(cacheKey)!);
+      if (paletteLoadTimerRef.current) clearTimeout(paletteLoadTimerRef.current);
+
+      // ✅ Cache hit → palettes udane (low priority)
+      const cached = paletteCache.current.get(normalized.toLowerCase());
+      if (cached) {
+        startTransition(() => {
+          setPaletteTypes(cached);
+        });
         return;
       }
 
-      // ✅ Cache miss → background-ல generate (UI block ஆகாது)
-      if (paletteLoadTimerRef.current) clearTimeout(paletteLoadTimerRef.current);
+      // ✅ Cache miss → drag nirutha aprom mattum palettes generate
       paletteLoadTimerRef.current = setTimeout(() => {
-        setPaletteTypes(generatePalettesForColor(normalized));
-      }, 0);
+        startTransition(() => {
+          setPaletteTypes(generatePalettesForColor(normalized));
+        });
+      }, PICKER_PALETTE_DELAY);
     },
     [generatePalettesForColor]
   );
 
   /* ---------------- Debounced text input ---------------- */
   useEffect(() => {
-    if (isPickerChangeRef.current) {
-      isPickerChangeRef.current = false;
-      return;
-    }
     const normalizedHex = normalizeInputHex(inputValue);
     if (!normalizedHex) return;
     const normalizedWithHash = `#${normalizedHex}`;
@@ -590,6 +779,8 @@ export default function PaletteClient({
       setCopyMessage(null);
     }, COPY_TIMEOUT);
   }, []);
+
+  const openDetails = useCallback((color: string) => setDetailColor(color), []);
 
   /* ---------------- Quick-nav IntersectionObserver ---------------- */
   useEffect(() => {
@@ -666,9 +857,24 @@ export default function PaletteClient({
         </div>
       )}
 
-      {/* HERO */}
+      {/* H1 — state-la irundhu render aagum, DOM manipulation illa */}
+      <h1
+        id="palette-h1"
+        className={`mt-4 sm:mt-6 mb-6 text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight ${strongText}`}
+      >
+        <span id="palette-h1-name">{currentColorName}</span>
+        <span className="ml-2">Color Palettes</span>
+        <span
+          id="palette-h1-hex"
+          className={`ml-3 text-sm sm:text-base font-mono font-normal ${mutedText}`}
+        >
+          {` ${currentColor}`}
+        </span>
+      </h1>
+
+      {/* HERO — transition remove pannitten (drag-la lag feel aagaadhu) */}
       <section
-        className="relative rounded-3xl px-5 py-8 sm:px-10 sm:py-12 mb-10 transition-colors duration-300"
+        className="relative rounded-3xl px-5 py-8 sm:px-10 sm:py-12 mb-10"
         style={{ backgroundColor: currentColor, color: heroText }}
         aria-label="Base color"
       >
@@ -784,7 +990,7 @@ export default function PaletteClient({
         </nav>
       )}
 
-      {/* ✅ PALETTES — LazyPaletteSection use பண்ணு */}
+      {/* PALETTES */}
       <div className="flex flex-col gap-12">
         {paletteTypes.map((type) => {
           const hasBase = type.colors.some((c) => c.toLowerCase() === currentColor.toLowerCase());
@@ -792,7 +998,7 @@ export default function PaletteClient({
 
           return (
             <LazyPaletteSection
-              key={`${type.id}-${currentColor}`}  // ✅ color மாறும்போது reset
+              key={type.id} // ✅ currentColor remove — sections unmount aagaadhu
               id={type.id}
               label={type.label}
               isDark={isDark}
@@ -813,81 +1019,16 @@ export default function PaletteClient({
                 </button>
               </div>
 
-              {viewMode === 'swatches' && (
-                <div className="flex flex-col sm:flex-row overflow-hidden rounded-2xl">
-                  {type.colors.map((color, i) => {
-                    const isCopied = copiedColor === color;
-                    const isBase = color.toLowerCase() === currentColor.toLowerCase();
-                    const textColor = textColorMap.get(color.toLowerCase()) ?? '#17191D';
-                    const rgb = hexToRgb(color);
-                    const name = getColorNameFromHex(color);
-                    return (
-                      <div
-                        key={`${type.id}-${color}-${i}`}
-                        className="group relative h-20 sm:h-60 sm:flex-1 sm:hover:flex-[2.2] sm:focus-within:flex-[2.2] transition-[flex] duration-300 ease-out motion-reduce:transition-none min-w-0"
-                        style={{ backgroundColor: color, color: textColor }}
-                      >
-                        <button type="button" onClick={() => handleCopy(color)} aria-label={`Copy ${color}`} className="absolute inset-0 w-full h-full" style={{ outlineColor: textColor }} />
-                        <div className="pointer-events-none absolute inset-0 flex items-end justify-between gap-3 p-3 sm:p-4">
-                          {isBase && <span className="absolute top-3 left-3 sm:left-4 text-xs font-semibold px-2 py-0.5 rounded-full" style={{ border: `1px solid ${textColor}` }}>Base</span>}
-                          <span className="min-w-0">
-                            <span className="block font-mono text-sm sm:text-base font-bold truncate">{color.toUpperCase()}</span>
-                            <span className="block text-xs opacity-80 truncate sm:max-h-0 sm:opacity-0 sm:group-hover:max-h-12 sm:group-hover:opacity-80 transition-all duration-300">{name}{rgb ? ` · ${rgb.join(', ')}` : ''}</span>
-                          </span>
-                          <span className="shrink-0 flex items-center gap-1">
-                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full sm:opacity-0 sm:group-hover:opacity-100" style={{ backgroundColor: `${textColor}22` }} aria-hidden="true">
-                              {isCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setDetailColor(color)}
-                              aria-haspopup="dialog"
-                              title={`More details about ${color.toUpperCase()}`}
-                              aria-label={`More details about ${color.toUpperCase()}`}
-                              className="pointer-events-auto inline-flex items-center justify-center w-8 h-8 rounded-full sm:opacity-0 sm:group-hover:opacity-100 hover:scale-110"
-                              style={{ backgroundColor: `${textColor}22`, outlineColor: textColor }}
-                            >
-                              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {viewMode === 'gradient' && (
-                <div className="w-full overflow-x-auto sm:overflow-visible">
-                  <div className="relative h-28 sm:h-36 rounded-2xl overflow-hidden" style={{ background: `linear-gradient(to right, ${type.colors.join(', ')})`, minWidth: `${type.colors.length * 72}px` }}>
-                    <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${type.colors.length}, 1fr)` }}>
-                      {type.colors.map((color, i) => {
-                        const isBase = color.toLowerCase() === currentColor.toLowerCase();
-                        const isCopied = copiedColor === color;
-                        const textColor = textColorMap.get(color.toLowerCase()) ?? '#17191D';
-                        return (
-                          <div key={`${type.id}-${color}-${i}`} className="group/color relative" style={{ color: textColor }}>
-                            <button type="button" onClick={() => handleCopy(color)} aria-label={`Copy ${color}`} className="absolute inset-0 w-full h-full" style={{ outlineColor: textColor }} />
-                            <span className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-[11px] sm:text-xs font-mono font-bold opacity-0 group-hover/color:opacity-100 transition-opacity whitespace-nowrap">{isCopied ? 'Copied' : color.toUpperCase()}</span>
-                            {isBase && <span className="pointer-events-none absolute top-2 left-2 w-2 h-2 rounded-full" style={{ backgroundColor: textColor }} aria-label="Base color" />}
-                            <button
-                              type="button"
-                              onClick={() => setDetailColor(color)}
-                              aria-haspopup="dialog"
-                              title={`More details about ${color.toUpperCase()}`}
-                              aria-label={`More details about ${color.toUpperCase()}`}
-                              className="absolute top-1 right-1 inline-flex items-center justify-center w-7 h-7 rounded-full opacity-0 group-hover/color:opacity-100"
-                              style={{ backgroundColor: `${textColor}22`, outlineColor: textColor }}
-                            >
-                              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
+              <PaletteBody
+                typeId={type.id}
+                colors={type.colors}
+                viewMode={viewMode}
+                baseColor={currentColor}
+                copiedColor={copiedColor}
+                textColorMap={textColorMap}
+                onCopy={handleCopy}
+                onDetail={openDetails}
+              />
             </LazyPaletteSection>
           );
         })}
