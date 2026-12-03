@@ -40,7 +40,7 @@ export default function ColorWheelPage() {
         Visualize colors and their relationships on the color wheel
       </p>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+      <div className="grid grid-cols-1 gap-6 mt-6">
         {/* Left Column: Color Wheel Display */}
         <div className={`rounded-xl p-6 flex items-center justify-center min-h-[350px] border ${
           isDark 

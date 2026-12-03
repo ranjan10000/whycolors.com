@@ -11,6 +11,7 @@ import {
   hexToRgb,
 } from '@/lib/color-utils';
 import ShadesClient from '@/components/shades/ShadesClient';
+import RelatedShades from '@/components/shades/RelatedShades';
 
 
 
@@ -138,6 +139,8 @@ export default async function ShadesPage({ params }: ShadesPageProps) {
         fullHex={fullHex}
         initialHex={cleanHex}
       />
+
+      <RelatedShades hex={cleanHex} colorName={colorName} />
     </div>
   );
 }

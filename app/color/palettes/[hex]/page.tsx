@@ -12,6 +12,7 @@ import { buildPaletteTypes } from '../palette-types';
 import { getColorName, sanitizeHex } from '@/lib/color-utils';
 import PaletteClient from './PaletteClient';
 import SocialShare from '@/components/color/SocialShare';
+import RelatedPalettes from './RelatedPalettes';
 
 export const revalidate = 86400;
 export const dynamicParams = true; 
@@ -277,6 +278,11 @@ export default async function ColorPalettePage({
         colorName={colorName}
         paletteTypes={validPaletteTypes}
       />
+
+           {/* Server-rendered internal links (crawlable) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pb-16">
+        <RelatedPalettes hex={cleanHex} colorName={colorName} />
+      </div>
     </div>
   );
 }
