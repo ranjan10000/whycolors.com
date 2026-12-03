@@ -13,6 +13,9 @@ import { getColorName, sanitizeHex } from '@/lib/color-utils';
 import PaletteClient from './PaletteClient';
 import SocialShare from '@/components/color/SocialShare';
 
+export const revalidate = 86400;
+export const dynamicParams = true; 
+
 interface ColorPalettePageProps {
   params: Promise<{ hex: string }>;
 }

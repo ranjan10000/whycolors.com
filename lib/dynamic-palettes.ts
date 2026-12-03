@@ -101,6 +101,8 @@ function hsl(h: number, s: number, l: number): string {
 
 /** Shift hue by degrees (preserves saturation and lightness) */
 function shiftHue(hex: string, degrees: number): string {
+  // 0° shift = the user's own base color; never run it through the gray fallback / clamp
+  if (degrees % 360 === 0) return normalizeHex(hex);
   const { h, s, l } = getHSL(hex);
   return fromHSL(h + degrees, s, l);
 }

@@ -142,8 +142,18 @@ export default function SocialShare({
   const encodedText = encodeURIComponent(shareText);
   const encodedDesc = encodeURIComponent(shareDescription);
 
-  const pinterestHref = imageUrl
-    ? `https://pinterest.com/pin/create/button/?url=${encodedUrl}&media=${encodeURIComponent(imageUrl)}&description=${encodedDesc}`
+  // Pinterest scrapes a random page image when `media` is missing, so always
+  // send the color's OG image (same one used in the page metadata).
+  const pinImage =
+    imageUrl ||
+    (rgb
+      ? `https://www.whycolors.com/api/og/palette?hex=${hex
+          .replace("#", "")
+          .toLowerCase()}`
+      : "");
+
+  const pinterestHref = pinImage
+    ? `https://pinterest.com/pin/create/button/?url=${encodedUrl}&media=${encodeURIComponent(pinImage)}&description=${encodedDesc}`
     : `https://pinterest.com/pin/create/button/?url=${encodedUrl}&description=${encodedDesc}`;
 
   const baseBtnClass =
