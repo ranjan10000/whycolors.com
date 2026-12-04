@@ -4,6 +4,7 @@ import Link from "next/link";
 import SocialShare from "../ButtomSocialShare";
 import RelatedPostsScroll from "../RelatedPostsScroll";
 import Image from "next/image";
+import "../blog.css";
 
 import {
   getPost,

@@ -219,7 +219,7 @@ export async function generateMetadata({
       'similar colors',
     ].join(', ');
 
-    const title = `${fullHex} ${colorName} - Color Details, HEX, RGB, Shades & Gradients`;
+    const title = `${fullHex} ${colorName} Color`;
 
     return {
       title,
