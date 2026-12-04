@@ -323,7 +323,7 @@ export default function ColorWheel({ hex, onColorChange }: ColorWheelProps) {
             role="tab"
             aria-selected={harmonyMode === mode.id}
             onClick={() => setHarmonyMode(mode.id)}
-            className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 min-h-10 text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] ${
+            className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 min-h-10 text-sm md:text-base font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] ${
               harmonyMode === mode.id
                 ? isDark
                   ? 'bg-[#8b5cf6] text-white shadow-lg shadow-[#8b5cf6]/30'
@@ -470,7 +470,7 @@ export default function ColorWheel({ hex, onColorChange }: ColorWheelProps) {
 
             {/* Lightness slider */}
             <div className="w-full max-w-[300px] mt-5 sm:mt-6">
-              <div className={`flex justify-between items-center text-xs font-medium mb-1 ${mutedText}`}>
+              <div className={`flex justify-between items-center text-xs md:text-sm font-medium mb-1 ${mutedText}`}>
                 <span>Dark</span>
                 <span className={strongText}>Lightness · {lightness}%</span>
                 <span>Light</span>
@@ -514,10 +514,10 @@ export default function ColorWheel({ hex, onColorChange }: ColorWheelProps) {
                   isDark ? 'bg-white/[0.04]' : 'bg-gray-50'
                 }`}
               >
-                <div className={`text-[11px] uppercase tracking-wider font-semibold mb-1 ${mutedText}`}>
+                <div className={`text-[11px] md:text-sm uppercase tracking-wider font-semibold mb-1 ${mutedText}`}>
                   {label}
                 </div>
-                <div className={`text-sm font-mono font-medium truncate ${strongText}`}>
+                <div className={`text-sm md:text-lg font-mono font-medium truncate ${strongText}`}>
                   {value}
                 </div>
               </div>
@@ -575,10 +575,10 @@ export default function ColorWheel({ hex, onColorChange }: ColorWheelProps) {
 
                   {/* Info */}
                   <div className="flex-1 min-w-0">
-                    <div className={`text-sm font-mono font-semibold truncate ${strongText}`}>
+                    <div className={`text-sm md:text-lg font-mono font-semibold truncate ${strongText}`}>
                       {hexValue}
                     </div>
-                    <div className={`text-xs truncate ${mutedText}`}>
+                    <div className={`text-xs md:text-base truncate ${mutedText}`}>
                       hsl({Math.round(h)}, {Math.round(s)}%, {Math.round(l)}%)
                     </div>
                   </div>

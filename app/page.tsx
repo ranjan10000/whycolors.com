@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
-import {Copy } from "lucide-react";
+import { Copy } from "lucide-react";
 import ColorWheel from "./homepage/ColorWheel";
 import ColorInfo from "./homepage/ColorInfo";
 import ColorTools from "./homepage/ColorTools";
@@ -118,7 +118,6 @@ export default function Home() {
   const [mainColor, setMainColor] = useState(DEFAULT_COLOR);
   const colorInfo = useMemo(() => getColorInfo(mainColor), [mainColor]);
 
-  const [isDark, setIsDark] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -157,14 +156,10 @@ export default function Home() {
     });
   }, []);
 
-  // Dark mode: apply class, and respect the OS preference on first load
-  useEffect(() => {
-    setIsDark(window.matchMedia("(prefers-color-scheme: dark)").matches);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", isDark);
-  }, [isDark]);
+  // ✅ Dark mode is NOT handled here any more.
+  // ThemeProvider (+ the script in layout.tsx) is the only place that adds or
+  // removes the "dark" class. Doing it here too made the page flash white and
+  // ignored the theme the user had saved.
 
   // Cleanup on unmount
   useEffect(() => {

@@ -12,7 +12,6 @@ import {
 } from 'react';
 import type { ChangeEvent, CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
-import { useTheme } from '@/contexts/ThemeContext';
 import Link from 'next/link';
 import { Copy, Check, Pipette, Rows3, Blend, MoreHorizontal, X } from 'lucide-react';
 
@@ -190,35 +189,35 @@ function hexToHsl(hexValue: string): string | null {
 
 /* ------------------------------------------------------------------ */
 /* PaletteSkeleton — loading placeholder                               */
+/* (✅ theme colors come from Tailwind "dark:" classes, not JS)        */
 /* ------------------------------------------------------------------ */
 
-function PaletteSkeleton({ isDark, viewMode }: { isDark: boolean; viewMode: ViewMode }) {
+function PaletteSkeleton({ viewMode }: { viewMode: ViewMode }) {
+  const bar = 'bg-gray-200 dark:bg-white/10';
   return (
-        <div className="animate-pulse" aria-hidden="true">
-          <div
-            className={`flex items-center justify-between pb-3 mb-4 border-b ${
-              isDark ? 'border-white/10' : 'border-gray-200'
-            }`}
-          >
-            <div className="flex items-baseline gap-3">
-              <div className={`h-5 w-32 rounded ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
-              <div className={`h-4 w-20 rounded ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
-            </div>
-            <div className={`h-7 w-20 rounded-full ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
+    <div className="animate-pulse" aria-hidden="true">
+      {/* Header — real card header-oda same height */}
+      <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-gray-200 dark:border-white/10">
+        <div>
+          <div className="flex h-7 items-center">
+            <div className={`h-5 w-32 rounded ${bar}`} />
           </div>
-          {viewMode === 'swatches' ? (
-            <div className="flex flex-col sm:flex-row sm:h-32 overflow-hidden rounded-2xl">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div
-                  key={i}
-                  className={`h-20 sm:h-auto flex-1 ${isDark ? 'bg-white/10' : 'bg-gray-200'}`}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className={`h-28 sm:h-32 rounded-2xl ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
-          )}
+          <div className="flex h-5 items-center">
+            <div className={`h-4 w-24 rounded ${bar}`} />
+          </div>
         </div>
+        <div className={`h-7 w-20 shrink-0 rounded-full ${bar}`} />
+      </div>
+      {viewMode === 'swatches' ? (
+        <div className="flex flex-col sm:flex-row sm:h-32 overflow-hidden rounded-2xl">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className={`h-20 sm:h-auto flex-1 ${bar}`} />
+          ))}
+        </div>
+      ) : (
+        <div className={`h-28 sm:h-32 rounded-2xl ${bar}`} />
+      )}
+    </div>
   );
 }
 
@@ -229,13 +228,11 @@ function PaletteSkeleton({ isDark, viewMode }: { isDark: boolean; viewMode: View
 function LazyPaletteSection({
   id,
   label,
-  isDark,
   viewMode,
   children,
 }: {
   id: string;
   label: string;
-  isDark: boolean;
   viewMode: ViewMode;
   children: ReactNode;
 }) {
@@ -265,13 +262,9 @@ function LazyPaletteSection({
       ref={sectionRef}
       id={`palette-${id}`}
       aria-label={`${label} palette`}
-      className="scroll-mt-20"
+      className="min-w-0 scroll-mt-20"
     >
-      {isVisible ? (
-        children
-      ) : (
-        <PaletteSkeleton isDark={isDark} viewMode={viewMode} />
-      )}
+      {isVisible ? children : <PaletteSkeleton viewMode={viewMode} />}
     </section>
   );
 }
@@ -357,7 +350,7 @@ const PaletteBody = memo(function PaletteBody({
                   <span className="block font-mono text-sm font-bold truncate sm:hidden">
                     {color.toUpperCase()}
                   </span>
-                  <span className="hidden sm:block px-1 text-center font-mono text-sm font-bold truncate">
+                  <span className="hidden sm:block px-1 text-center font-mono text-xs 2xl:text-sm font-bold truncate">
                     {isCopied ? 'Copied' : color.replace('#', '').toUpperCase()}
                   </span>
                   <span className="block text-xs opacity-80 truncate sm:hidden">
@@ -394,7 +387,7 @@ const PaletteBody = memo(function PaletteBody({
   }
 
   return (
-    <div className="w-full overflow-x-auto sm:overflow-visible">
+    <div className="w-full overflow-x-auto">
       <div
         className="relative h-28 sm:h-32 rounded-2xl overflow-hidden min-w-[var(--mw)] sm:min-w-0"
         style={{
@@ -404,7 +397,7 @@ const PaletteBody = memo(function PaletteBody({
       >
         <div
           className="absolute inset-0 grid"
-          style={{ gridTemplateColumns: `repeat(${colors.length}, 1fr)` }}
+          style={{ gridTemplateColumns: `repeat(${colors.length}, minmax(0, 1fr))` }}
         >
           {colors.map((color, i) => {
             const isBase = color.toLowerCase() === baseLower;
@@ -459,12 +452,11 @@ const PaletteBody = memo(function PaletteBody({
 
 interface ColorDetailsModalProps {
   color: string;
-  isDark: boolean;
   onClose: () => void;
   onUseAsBase: (color: string) => void;
 }
 
-function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetailsModalProps) {
+function ColorDetailsModal({ color, onClose, onUseAsBase }: ColorDetailsModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -523,9 +515,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
         role="dialog"
         aria-modal="true"
         aria-label={`${name} color details`}
-        className={`flex w-full flex-col overflow-hidden shadow-2xl rounded-t-3xl sm:rounded-3xl sm:max-w-sm max-h-[92vh] max-h-[92dvh] sm:max-h-[90dvh] ${
-          isDark ? 'bg-[#14141f] text-white' : 'bg-white text-gray-900'
-        }`}
+        className="flex w-full flex-col overflow-hidden shadow-2xl rounded-t-3xl sm:rounded-3xl sm:max-w-sm max-h-[92vh] max-h-[92dvh] sm:max-h-[90dvh] bg-white text-gray-900 dark:bg-[#14141f] dark:text-white"
       >
         {/* Header — fixed, scroll aagaadhu */}
         <div
@@ -556,10 +546,10 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
           {rows.map(({ key, value }) => (
             <div
               key={key}
-              className={`flex items-center justify-between gap-3 rounded-xl px-3 sm:px-4 py-2.5 ${isDark ? 'bg-white/5' : 'bg-gray-100'}`}
+              className="flex items-center justify-between gap-3 rounded-xl px-3 sm:px-4 py-2.5 bg-gray-100 dark:bg-white/5"
             >
               <div className="min-w-0">
-                <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>{key}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{key}</p>
                 <p className="font-mono text-sm font-semibold truncate">{value}</p>
               </div>
               <button
@@ -569,9 +559,7 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
                 className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 min-h-10 sm:min-h-0 sm:py-1.5 text-xs font-semibold ${
                   copiedKey === key
                     ? 'bg-emerald-500 text-white'
-                    : isDark
-                    ? 'bg-white/10 hover:bg-white/20'
-                    : 'bg-white hover:bg-gray-200 border border-gray-200'
+                    : 'bg-white hover:bg-gray-200 border border-gray-200 dark:bg-white/10 dark:hover:bg-white/20 dark:border-transparent'
                 }`}
               >
                 {copiedKey === key ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -581,16 +569,14 @@ function ColorDetailsModal({ color, isDark, onClose, onUseAsBase }: ColorDetails
           ))}
 
           <div className="pt-2">
-            <p className={`text-xs mb-2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Text contrast on this color</p>
+            <p className="text-xs mb-2 text-gray-500 dark:text-gray-400">Text contrast on this color</p>
             <ContrastChips color={color} />
           </div>
 
           <button
             type="button"
             onClick={() => onUseAsBase(color)}
-            className={`mt-4 flex w-full min-h-12 items-center justify-center rounded-full text-sm font-semibold px-5 py-3 ${
-              isDark ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-900'
-            }`}
+            className="mt-4 flex w-full min-h-12 items-center justify-center rounded-full text-sm font-semibold px-5 py-3 bg-gray-100 hover:bg-gray-200 text-gray-900 dark:bg-white/10 dark:hover:bg-white/20 dark:text-white"
           >
             Use as base color
           </button>
@@ -617,7 +603,8 @@ export default function PaletteClient({
   colorName,
   paletteTypes: initialPaletteTypes,
 }: PaletteClientProps) {
-  const { isDark } = useTheme();
+  // ✅ No useTheme / isDark here any more. All theme colors use Tailwind "dark:" classes,
+  // so they are right on the very first paint (the layout script adds the "dark" class).
 
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState<string | null>(null);
@@ -891,15 +878,15 @@ export default function PaletteClient({
     };
   }, []);
 
-  const mutedText = isDark ? 'text-gray-400' : 'text-gray-500';
-  const strongText = isDark ? 'text-white' : 'text-gray-900';
-  const divider = isDark ? 'border-white/10' : 'border-gray-200';
-  const quietButton = isDark
-    ? 'bg-white/10 hover:bg-white/20 text-gray-100'
-    : 'bg-gray-100 hover:bg-gray-200 text-gray-800';
+  // ✅ Theme classes (CSS-driven, no JS conditionals)
+  const mutedText = 'text-gray-500 dark:text-gray-400';
+  const strongText = 'text-gray-900 dark:text-white';
+  const divider = 'border-gray-200 dark:border-white/10';
+  const quietButton =
+    'bg-gray-100 hover:bg-gray-200 text-gray-800 dark:bg-white/10 dark:hover:bg-white/20 dark:text-gray-100';
 
   return (
-    <div className={`max-w-8xl mx-auto p-3 sm:p-4 md:p-6 min-h-screen ${isDark ? 'bg-[#090911]' : 'bg-gray-50'}`}>
+    <div className="max-w-8xl mx-auto p-3 sm:p-4 md:p-6 min-h-screen bg-white dark:bg-[#090911]">
       {copyMessage && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-black/85 text-white text-sm font-medium shadow-xl" role="status" aria-live="polite">
           {copyMessage}
@@ -1000,7 +987,7 @@ export default function PaletteClient({
           <span className="hidden [@media(hover:hover)]:inline">Hover a color to see its code, click to copy.</span>
           <span className="hidden [@media(hover:none)]:inline">Tap a color for its details.</span>
         </p>
-        <div role="group" aria-label="Palette view" className={`inline-flex rounded-full p-1 ${isDark ? 'bg-white/10' : 'bg-gray-200/70'}`}>
+        <div role="group" aria-label="Palette view" className="inline-flex rounded-full p-1 bg-gray-200/70 dark:bg-white/10">
           {([{ id: 'swatches', label: 'Swatches', Icon: Rows3 }, { id: 'gradient', label: 'Gradient', Icon: Blend }] as const).map(({ id, label, Icon }) => {
             const active = viewMode === id;
             return (
@@ -1010,7 +997,9 @@ export default function PaletteClient({
                 onClick={() => setViewMode(id)}
                 aria-pressed={active}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium ${
-                  active ? 'bg-[#7c3aed] text-white' : isDark ? 'text-gray-300 hover:text-white' : 'text-gray-600 hover:text-gray-900'
+                  active
+                    ? 'bg-[#7c3aed] text-white'
+                    : 'text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" aria-hidden="true" />
@@ -1023,7 +1012,10 @@ export default function PaletteClient({
 
       {/* QUICK NAV */}
       {paletteTypes.length > 3 && (
-        <nav aria-label="Jump to palette" className={`sticky top-0 z-30 -mx-3 sm:-mx-4 md:-mx-6 px-3 sm:px-4 md:px-6 py-3 mb-8 backdrop-blur-md border-b ${divider} ${isDark ? 'bg-[#090911]/80' : 'bg-gray-50/85'}`}>
+        <nav
+          aria-label="Jump to palette"
+          className={`sticky top-0 z-30 -mx-3 sm:-mx-4 md:-mx-6 px-3 sm:px-4 md:px-6 py-3 mb-8 backdrop-blur-md border-b ${divider} bg-white/85 dark:bg-[#090911]/80`}
+        >
           <ul className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {paletteTypes.map((type) => {
               const active = activeSection === type.id;
@@ -1034,7 +1026,9 @@ export default function PaletteClient({
                     onClick={() => scrollToSection(type.id)}
                     aria-current={active ? 'true' : undefined}
                     className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${
-                      active ? 'bg-[#7c3aed] text-white' : isDark ? 'bg-white/10 text-gray-300 hover:bg-white/20' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
+                      active
+                        ? 'bg-[#7c3aed] text-white'
+                        : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100 dark:bg-white/10 dark:text-gray-300 dark:border-transparent dark:hover:bg-white/20'
                     }`}
                   >
                     {type.label}
@@ -1046,9 +1040,9 @@ export default function PaletteClient({
         </nav>
       )}
 
-      {/* PALETTES */}
+      {/* PALETTES — mobile 1, tablet 2, desktop 3 columns */}
       <div
-        className="flex flex-col gap-12 md:grid md:grid-cols-2 md:gap-x-6 md:gap-y-10 xl:grid-cols-2"
+        className="grid grid-cols-1 gap-y-12 md:grid-cols-2 md:gap-x-6 md:gap-y-10 xl:grid-cols-3"
         aria-busy={isPaletteLoading}
       >
         {isPaletteLoading ? paletteTypes.map((type) => (
@@ -1056,9 +1050,9 @@ export default function PaletteClient({
             key={type.id}
             id={`palette-${type.id}`}
             aria-label={`${type.label} palette`}
-            className="scroll-mt-20"
+            className="min-w-0 scroll-mt-20"
           >
-            <PaletteSkeleton isDark={isDark} viewMode={viewMode} />
+            <PaletteSkeleton viewMode={viewMode} />
           </section>
         )) : paletteTypes.map((type) => {
           const hasBase = type.colors.some((c) => c.toLowerCase() === currentColor.toLowerCase());
@@ -1069,18 +1063,22 @@ export default function PaletteClient({
               key={type.id} // ✅ currentColor remove — sections unmount aagaadhu
               id={type.id}
               label={type.label}
-              isDark={isDark}
               viewMode={viewMode}
             >
-              <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pb-3 mb-4 border-b ${divider}`}>
-                <div className="flex items-baseline gap-3">
-                  <h3 className={`text-lg font-semibold ${strongText}`}>{type.label}</h3>
-                  <span className={`text-sm ${mutedText}`}>{type.colors.length} colors{hasBase ? ', includes base' : ''}</span>
+              {/* Card header — ella card-kum same height */}
+              <div className={`flex items-center justify-between gap-3 pb-3 mb-4 border-b ${divider}`}>
+                <div className="min-w-0">
+                  <h3 className={`text-lg leading-7 font-semibold truncate ${strongText}`} title={type.label}>
+                    {type.label}
+                  </h3>
+                  <p className={`text-sm leading-5 truncate ${mutedText}`}>
+                    {type.colors.length} colors{hasBase ? ', includes base' : ''}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleCopyAll(type.colors, type.label)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${allCopied ? 'bg-emerald-500 text-white' : quietButton}`}
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ${allCopied ? 'bg-emerald-500 text-white' : quietButton}`}
                 >
                   {allCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {allCopied ? 'Copied' : 'Copy all'}
@@ -1103,7 +1101,7 @@ export default function PaletteClient({
       </div>
 
       {detailColor && (
-        <ColorDetailsModal color={detailColor} isDark={isDark} onClose={closeDetails} onUseAsBase={handleUseAsBase} />
+        <ColorDetailsModal color={detailColor} onClose={closeDetails} onUseAsBase={handleUseAsBase} />
       )}
 
       <div className="mt-12 mb-6">

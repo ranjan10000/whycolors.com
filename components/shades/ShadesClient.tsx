@@ -3,7 +3,6 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useColor } from '@/context/ColorContext';
-import { useTheme } from '@/contexts/ThemeContext';
 import ShadesFAQ from '@/components/shades/ShadesFAQ';
 import SocialShare from '@/components/color/SocialShare';
 import {
@@ -111,7 +110,6 @@ export default function ShadesClient({
   colorFamily: propColorFamily,
   initialHex: propInitialHex,
 }: ShadesClientProps) {
-  const { isDark } = useTheme();
   const { currentColor, setColor } = useColor();
   const params = useParams();
 
@@ -424,6 +422,9 @@ export default function ShadesClient({
       if (!ctx) throw new Error('Canvas context unavailable');
       ctx.scale(dpr, dpr);
 
+      // Theme: click nadakkum bodhu <html> class-ai padikkirom
+      const isDark = document.documentElement.classList.contains('dark');
+
       // Background
       ctx.fillStyle = isDark ? '#11111d' : '#ffffff';
       ctx.fillRect(0, 0, canvasW, canvasH);
@@ -588,19 +589,13 @@ export default function ShadesClient({
    * ============================================================ */
   return (
     <div
-      className={`min-h-screen p-4 sm:p-6 md:p-8 ${
-        isDark ? 'bg-[#090911] text-gray-100' : 'bg-gray-50 text-gray-800'
-      }`}
+      className={`min-h-screen p-4 sm:p-6 md:p-8 bg-white text-gray-800 dark:bg-[#090911] dark:text-gray-100`}
     >
         
       <div className="max-w-7xl mx-auto space-y-6">
         {/* HERO + HEADER */}
         <header
-          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-3 sm:p-8 shadow-lg transition-all duration-300 ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10 shadow-2xl'
-              : 'bg-white/90 border-gray-200 shadow-lg'
-          }`}
+          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-3 sm:p-8 shadow-lg transition-all duration-300 bg-white/90 border-gray-200 shadow-lg dark:bg-[#131322]/80 dark:border-white/10 dark:shadow-2xl`}
         >
           <div
             className="absolute -top-24 -left-24 w-72 h-72 rounded-full blur-[100px] opacity-10 pointer-events-none transition-all duration-700"
@@ -613,17 +608,12 @@ export default function ShadesClient({
             <div className="flex flex-col sm:flex-row items-center gap-6 w-full lg:w-auto">
               <div className="relative group flex-shrink-0">
                 <div
-                  className={`w-28 h-28 sm:w-32 sm:h-32 rounded-2xl border shadow-lg cursor-pointer transition-all duration-300 group-hover:scale-105 group-hover:rotate-1 ${
-                    isDark
-                      ? 'border-white/20 shadow-2xl'
-                      : 'border-gray-200 shadow-lg'
-                  }`}
+                  className={`w-28 h-28 sm:w-32 sm:h-32 rounded-2xl border cursor-pointer transition-all duration-300 group-hover:scale-105 group-hover:rotate-1 shadow-[0_12px_40px_-8px_var(--glow),inset_0_1px_1px_rgba(255,255,255,0.5)] dark:shadow-[0_12px_40px_-8px_var(--glow-dark),inset_0_1px_1px_rgba(255,255,255,0.1)] border-gray-200 dark:border-white/20`}
                   style={{
                     backgroundColor: fullHex,
-                    boxShadow: isDark
-                      ? `0 12px 40px -8px ${fullHex}60, inset 0 1px 1px rgba(255,255,255,0.1)`
-                      : `0 12px 40px -8px ${fullHex}40, inset 0 1px 1px rgba(255,255,255,0.5)`,
-                  }}
+                    '--glow': `${fullHex}40`,
+                    '--glow-dark': `${fullHex}60`,
+                  } as React.CSSProperties}
                   onClick={() =>
                     document.getElementById('color-picker')?.click()
                   }
@@ -639,16 +629,10 @@ export default function ShadesClient({
                 />
 
                 <div
-                  className={`absolute -bottom-2 right-2 rounded-md px-2 py-0.5 shadow-sm ${
-                    isDark
-                      ? 'bg-[#0a0a14] border-white/15'
-                      : 'bg-white border-gray-200'
-                  } border`}
+                  className={`absolute -bottom-2 right-2 rounded-md px-2 py-0.5 shadow-sm bg-white border-gray-200 dark:bg-[#0a0a14] dark:border-white/15 border`}
                 >
                   <span
-                    className={`text-[10px] font-mono tracking-wider ${
-                      isDark ? 'text-gray-300' : 'text-gray-600'
-                    }`}
+                    className={`text-[10px] font-mono tracking-wider text-gray-600 dark:text-gray-300`}
                   >
                     #{hex}
                   </span>
@@ -681,9 +665,7 @@ export default function ShadesClient({
                       autoComplete="off"
                       inputMode="text"
                       maxLength={7}
-                      className={`text-2xl sm:text-4xl font-extrabold rounded-xl px-4 py-1.5 w-44 sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] font-mono transition-all shadow-inner border ${
-                        isDark ? 'border-white/20' : 'border-gray-200'
-                      }`}
+                      className={`text-2xl sm:text-4xl font-extrabold rounded-xl px-4 py-1.5 w-44 sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] font-mono transition-all shadow-inner border border-gray-200 dark:border-white/20`}
                       style={{
                         color: contrastColor,
                         backgroundColor: fullHex,
@@ -695,11 +677,7 @@ export default function ShadesClient({
                     <button
                       type="button"
                       onClick={() => handleCopy(fullHex, 'hex', 'hex')}
-                      className={`ml-2.5 p-2.5 border rounded-xl transition-all active:scale-95 shadow-md ${
-                        isDark
-                          ? 'bg-white/10 hover:bg-white/20 border-white/10 text-white/90'
-                          : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700'
-                      }`}
+                      className={`ml-2.5 p-2.5 border rounded-xl transition-all active:scale-95 shadow-md bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/90`}
                       aria-label={
                         copiedId === 'hex' && copiedFormat === 'hex'
                           ? 'Copied!'
@@ -721,19 +699,13 @@ export default function ShadesClient({
 
                 <div className="flex items-center justify-center sm:justify-start gap-2.5 flex-wrap">
                   <span
-                    className={`px-3.5 py-1 border rounded-full text-xs font-semibold tracking-wide backdrop-blur-md ${
-                      isDark
-                        ? 'bg-white/10 border-white/10 text-gray-200'
-                        : 'bg-gray-100 border-gray-200 text-gray-700'
-                    }`}
+                    className={`px-3.5 py-1 border rounded-full text-xs font-semibold tracking-wide backdrop-blur-md bg-gray-100 border-gray-200 text-gray-700 dark:bg-white/10 dark:border-white/10 dark:text-gray-200`}
                   >
                     {colorFamily} Family
                   </span>
 
                   <span
-                    className={`text-sm ${
-                      isDark ? 'text-gray-400' : 'text-gray-500'
-                    }`}
+                    className={`text-sm text-gray-500 dark:text-gray-400`}
                   >
                     {filteredShades.length} shades, {allShades.length}{' '}
                     variations total
@@ -756,11 +728,7 @@ export default function ShadesClient({
       <div
         key={item.label}
         onClick={() => item.value && handleCopy(item.value, item.format, item.format)}
-        className={`group border rounded-xl p-3 transition-all ${
-          isDark
-            ? 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 hover:border-white/30'
-            : 'bg-gray-50 hover:bg-gray-100 border-gray-200 hover:border-[#7c3aed]/30'
-        } ${item.value ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
+        className={`group border rounded-xl p-3 transition-all bg-gray-50 hover:bg-gray-100 border-gray-200 hover:border-[#7c3aed]/30 dark:bg-white/[0.03] dark:hover:bg-white/[0.08] dark:border-white/10 dark:hover:border-white/30 ${item.value ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}
         role="button"
         tabIndex={item.value ? 0 : -1}
         aria-label={item.value ? `Copy ${item.label} value ${item.value}` : `${item.label} not available`}
@@ -772,7 +740,7 @@ export default function ShadesClient({
         }}
       >
         <div className="flex justify-between items-center mb-1">
-          <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? 'text-gray-200' : 'text-gray-700'}`}>
+          <span className={`text-[10px] font-bold uppercase tracking-widest text-gray-700 dark:text-gray-200`}>
             {item.label}
           </span>
           {item.value && (
@@ -781,16 +749,14 @@ export default function ShadesClient({
                 <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
               ) : (
                 <Copy
-                  className={`w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity ${
-                    isDark ? 'text-gray-500' : 'text-gray-400'
-                  }`}
+                  className={`w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 dark:text-gray-500`}
                   aria-hidden="true"
                 />
               )}
             </div>
           )}
         </div>
-        <p className={`font-mono text-xs sm:text-sm font-medium truncate ${isDark ? 'text-white' : 'text-gray-800'}`}>
+        <p className={`font-mono text-xs sm:text-sm font-medium truncate text-gray-800 dark:text-white`}>
           {item.value || '—'}
         </p>
       </div>
@@ -798,24 +764,18 @@ export default function ShadesClient({
   })}
 </div>
           </div>
-           <div className="relative z-10 flex justify-end mt-4 pt-4 border-t border-white/10">
+           <div className="relative z-10 flex justify-end mt-4 pt-4 border-t border-gray-200 dark:border-white/10">
     <SocialShare hex={hex} colorName={colorName} />
   </div>
         </header>
 
         {/* SEARCH + FILTER */}
         <div
-          className={`flex flex-wrap gap-4 items-center p-4 rounded-xl border ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
+          className={`flex flex-wrap gap-4 items-center p-4 rounded-xl border bg-white/90 border-gray-200 dark:bg-[#131322]/80 dark:border-white/10`}
         >
           <div className="flex-1 min-w-[200px] relative">
             <Search
-              className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 ${
-                isDark ? 'text-gray-500' : 'text-gray-400'
-              }`}
+              className={`absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500`}
               aria-hidden="true"
             />
 
@@ -824,11 +784,7 @@ export default function ShadesClient({
               placeholder="Search by hex or color name..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full pl-10 pr-4 py-2 rounded-lg border focus:ring-2 focus:ring-[#7c3aed] outline-none ${
-                isDark
-                  ? 'bg-[#0a0a14] border-white/10 text-white placeholder:text-gray-500'
-                  : 'bg-white border-gray-300 text-gray-800 placeholder:text-gray-400'
-              }`}
+              className={`w-full pl-10 pr-4 py-2 rounded-lg border focus:ring-2 focus:ring-[#7c3aed] outline-none bg-white border-gray-300 text-gray-800 placeholder:text-gray-400 dark:bg-[#0a0a14] dark:border-white/10 dark:text-white dark:placeholder:text-gray-500`}
             />
           </div>
 
@@ -841,9 +797,7 @@ export default function ShadesClient({
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition-all ${
                   filter === type
                     ? 'bg-[#7c3aed] text-white'
-                    : isDark
-                    ? 'bg-white/5 hover:bg-white/10 text-gray-300'
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-600'
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-600 dark:bg-white/5 dark:hover:bg-white/10 dark:text-gray-300'
                 }`}
               >
                 {type === 'all' ? 'All' : type}
@@ -855,37 +809,25 @@ export default function ShadesClient({
         {/* COLOR NAMES */}
         {uniqueNames.length > 0 && (
           <div
-            className={`p-5 rounded-2xl backdrop-blur-md transition-all ${
-              isDark
-                ? 'bg-gradient-to-b from-[#18182a]/90 to-[#11111d]/90 border border-white/10 shadow-xl shadow-black/40'
-                : 'bg-white/80 border border-gray-100 shadow-xl shadow-gray-200/50'
-            }`}
+            className={`p-5 rounded-2xl backdrop-blur-md transition-all border shadow-xl bg-white/80 border-gray-100 shadow-gray-200/50 dark:bg-gradient-to-b dark:from-[#18182a]/90 dark:to-[#11111d]/90 dark:border-white/10 dark:shadow-black/40 dark:bg-transparent`}
           >
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <div
-                  className={`p-2 rounded-xl ${
-                    isDark
-                      ? 'bg-indigo-500/10 text-indigo-400'
-                      : 'bg-indigo-50 text-indigo-600'
-                  }`}
+                  className={`p-2 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400`}
                 >
                   <Palette className="w-4 h-4" aria-hidden="true" />
                 </div>
 
                 <div>
                   <h2
-                    className={`text-sm font-bold tracking-wide ${
-                      isDark ? 'text-white' : 'text-gray-900'
-                    }`}
+                    className={`text-sm font-bold tracking-wide text-gray-900 dark:text-white`}
                   >
                     Color Names Found
                   </h2>
 
                   <p
-                    className={`text-[11px] ${
-                      isDark ? 'text-gray-400' : 'text-gray-500'
-                    }`}
+                    className={`text-[11px] text-gray-500 dark:text-gray-400`}
                   >
                     {uniqueNames.length} distinct shades identified
                   </p>
@@ -896,11 +838,7 @@ export default function ShadesClient({
                 <button
                   type="button"
                   onClick={toggleShowAllNames}
-                  className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                    isDark
-                      ? 'bg-white/5 hover:bg-white/15 text-indigo-300 border border-indigo-500/20'
-                      : 'bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60'
-                  }`}
+                  className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 active:scale-95 border bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 border-indigo-200/60 dark:bg-white/5 dark:hover:bg-white/15 dark:text-indigo-300 dark:border-indigo-500/20`}
                   aria-label={
                     showAllNames ? 'Show less names' : 'Show all names'
                   }
@@ -936,11 +874,7 @@ export default function ShadesClient({
                 return (
                   <li
                     key={`${name}-${colorHex}`}
-                    className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 hover:-translate-y-0.5 ${
-                      isDark
-                        ? 'bg-[#1e1e32]/80 hover:bg-[#282844] text-gray-200 border border-white/5 hover:border-white/20'
-                        : 'bg-gray-50 hover:bg-white text-gray-700 border border-gray-200/80 hover:border-gray-300 hover:shadow-sm'
-                    }`}
+                    className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 hover:-translate-y-0.5 border bg-gray-50 hover:bg-white text-gray-700 border-gray-200/80 hover:border-gray-300 hover:shadow-sm dark:bg-[#1e1e32]/80 dark:hover:bg-[#282844] dark:text-gray-200 dark:border-white/5 dark:hover:border-white/20 dark:hover:shadow-none`}
                     title={`${name} - ${colorHex}`}
                   >
                     <span
@@ -956,11 +890,7 @@ export default function ShadesClient({
 
             {hasMoreNames && (
               <div
-                className={`mt-3 pt-3 border-t text-[11px] font-medium flex items-center justify-between ${
-                  isDark
-                    ? 'border-white/5 text-gray-400'
-                    : 'border-gray-100 text-gray-500'
-                }`}
+                className={`mt-3 pt-3 border-t text-[11px] font-medium flex items-center justify-between border-gray-100 text-gray-500 dark:border-white/5 dark:text-gray-400`}
               >
                 <span>
                   {showAllNames
@@ -985,37 +915,25 @@ export default function ShadesClient({
         {/* UNIQUE SHADES WITH NAMES - GRID */}
         {uniqueShadesWithNames.length > 0 && (
           <div
-            className={`p-4 sm:p-5 rounded-2xl transition-all ${
-              isDark
-                ? 'bg-gradient-to-b from-[#18182a]/90 to-[#11111d]/90 border border-white/10 shadow-xl shadow-black/40'
-                : 'bg-white border border-gray-100 shadow-xl shadow-gray-200/50'
-            }`}
+            className={`p-4 sm:p-5 rounded-2xl transition-all border shadow-xl bg-white border-gray-100 shadow-gray-200/50 dark:bg-gradient-to-b dark:from-[#18182a]/90 dark:to-[#11111d]/90 dark:border-white/10 dark:shadow-black/40 dark:bg-transparent`}
           >
             <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
               <div className="flex items-center gap-2.5">
                 <div
-                  className={`p-2 rounded-xl ${
-                    isDark
-                      ? 'bg-emerald-500/10 text-emerald-400'
-                      : 'bg-emerald-50 text-emerald-600'
-                  }`}
+                  className={`p-2 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400`}
                 >
                   <Palette className="w-4 h-4" aria-hidden="true" />
                 </div>
 
                 <div>
                   <h2
-                    className={`text-sm font-bold tracking-wide ${
-                      isDark ? 'text-white' : 'text-gray-900'
-                    }`}
+                    className={`text-sm font-bold tracking-wide text-gray-900 dark:text-white`}
                   >
                     {colorName} Shades
                   </h2>
 
                   <p
-                    className={`text-[11px] ${
-                      isDark ? 'text-gray-400' : 'text-gray-500'
-                    }`}
+                    className={`text-[11px] text-gray-500 dark:text-gray-400`}
                   >
                     {uniqueShadesWithNames.length} distinct shades with color
                     names
@@ -1028,11 +946,7 @@ export default function ShadesClient({
                   type="button"
                   onClick={handleDownloadShades}
                   disabled={isDownloading}
-                  className={`group flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
-                    isDark
-                      ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/70'
-                  }`}
+                  className={`group flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed border bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/70 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:text-emerald-300 dark:border-emerald-500/30`}
                   aria-label="Download shades as PNG image"
                   title="Download shades as PNG image"
                 >
@@ -1059,11 +973,7 @@ export default function ShadesClient({
                   <button
                     type="button"
                     onClick={toggleShowAllShadeNames}
-                    className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 active:scale-95 ${
-                      isDark
-                        ? 'bg-white/5 hover:bg-white/15 text-emerald-300 border border-emerald-500/20'
-                        : 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/60'
-                    }`}
+                    className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 active:scale-95 border bg-emerald-50/80 hover:bg-emerald-100 text-emerald-700 border-emerald-200/60 dark:bg-white/5 dark:hover:bg-white/15 dark:text-emerald-300 dark:border-emerald-500/20`}
                     aria-label={
                       showAllShadeNames
                         ? 'Show less'
@@ -1167,11 +1077,7 @@ export default function ShadesClient({
 
             {hasMoreUniqueShades && (
               <div
-                className={`mt-3 pt-3 border-t text-[11px] font-medium flex items-center justify-between ${
-                  isDark
-                    ? 'border-white/5 text-gray-400'
-                    : 'border-gray-100 text-gray-500'
-                }`}
+                className={`mt-3 pt-3 border-t text-[11px] font-medium flex items-center justify-between border-gray-100 text-gray-500 dark:border-white/5 dark:text-gray-400`}
               >
                 <span>
                   {showAllShadeNames
@@ -1199,15 +1105,11 @@ export default function ShadesClient({
         {Object.entries(groupedShades).map(([type, shades]) => (
           <section key={type} className="space-y-3">
             <h2
-              className={`text-lg font-semibold flex items-center gap-2 ${
-                isDark ? 'text-gray-200' : 'text-gray-700'
-              }`}
+              className={`text-lg font-semibold flex items-center gap-2 text-gray-700 dark:text-gray-200`}
             >
               {getTypeLabel(type)}
               <span
-                className={`text-sm font-normal ${
-                  isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}
+                className={`text-sm font-normal text-gray-500 dark:text-gray-400`}
               >
                 ({shades.length})
               </span>
@@ -1220,11 +1122,7 @@ export default function ShadesClient({
               {shades.map((shade) => (
                 <li
                   key={shade.id}
-                  className={`group relative rounded-xl border overflow-hidden transition-all hover:scale-105 hover:shadow-xl ${
-                    isDark
-                      ? 'border-white/10 hover:border-white/30'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
+                  className={`group relative rounded-xl border overflow-hidden transition-all hover:scale-105 hover:shadow-xl border-gray-200 hover:border-gray-300 dark:border-white/10 dark:hover:border-white/30`}
                 >
                   <div
                     className="w-full aspect-square"
@@ -1233,9 +1131,7 @@ export default function ShadesClient({
                   />
 
                   <div
-                    className={`p-2 text-center ${
-                      isDark ? 'bg-[#0a0a14]' : 'bg-white'
-                    }`}
+                    className={`p-2 text-center bg-white dark:bg-[#0a0a14]`}
                   >
                     <p
                       className="font-mono text-xs font-bold truncate cursor-pointer hover:text-[#7c3aed] transition-colors"
@@ -1247,9 +1143,7 @@ export default function ShadesClient({
 
                     {shade.name && (
                      <p
-  className={`text-[10px] font-semibold truncate mt-0.5 ${
-    isDark ? 'text-gray-400' : 'text-gray-500'
-  }`}
+  className={`text-[10px] font-semibold truncate mt-0.5 text-gray-500 dark:text-gray-400`}
   title={shade.name}
 >
   {shade.name}
@@ -1259,9 +1153,7 @@ export default function ShadesClient({
                     <button
                       type="button"
                       onClick={() => handleCopy(shade.hex, shade.id)}
-                      className={`mt-1 p-1 rounded-md transition-all opacity-0 group-hover:opacity-100 ${
-                        isDark ? 'hover:bg-white/10' : 'hover:bg-gray-100'
-                      }`}
+                      className={`mt-1 p-1 rounded-md transition-all opacity-0 group-hover:opacity-100 hover:bg-gray-100 dark:hover:bg-white/10`}
                       aria-label="Copy color"
                     >
                       {copiedId === shade.id ? (
@@ -1271,9 +1163,7 @@ export default function ShadesClient({
                         />
                       ) : (
                         <Copy
-                          className={`w-3 h-3 ${
-                            isDark ? 'text-gray-400' : 'text-gray-500'
-                          }`}
+                          className={`w-3 h-3 text-gray-500 dark:text-gray-400`}
                           aria-hidden="true"
                         />
                       )}
@@ -1288,9 +1178,7 @@ export default function ShadesClient({
         {/* EMPTY STATE */}
         {filteredShades.length === 0 && (
           <div
-            className={`text-center py-20 ${
-              isDark ? 'text-gray-400' : 'text-gray-500'
-            }`}
+            className={`text-center py-20 text-gray-500 dark:text-gray-400`}
           >
             <Palette
               className="w-12 h-12 mx-auto mb-4 opacity-50"
@@ -1303,25 +1191,17 @@ export default function ShadesClient({
 
         {/* STATISTICS FOOTER */}
         <div
-          className={`mt-8 p-4 rounded-xl border ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
+          className={`mt-8 p-4 rounded-xl border bg-white/90 border-gray-200 dark:bg-[#131322]/80 dark:border-white/10`}
         >
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
             <div>
               <p
-                className={`text-2xl font-bold ${
-                  isDark ? 'text-white' : 'text-gray-800'
-                }`}
+                className={`text-2xl font-bold text-gray-800 dark:text-white`}
               >
                 {filteredShades.length}
               </p>
               <p
-                className={`text-xs ${
-                  isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}
+                className={`text-xs text-gray-500 dark:text-gray-400`}
               >
                 Total Shades
               </p>
@@ -1329,16 +1209,12 @@ export default function ShadesClient({
 
             <div>
               <p
-                className={`text-2xl font-bold ${
-                  isDark ? 'text-white' : 'text-gray-800'
-                }`}
+                className={`text-2xl font-bold text-gray-800 dark:text-white`}
               >
                 {Object.keys(groupedShades).length}
               </p>
               <p
-                className={`text-xs ${
-                  isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}
+                className={`text-xs text-gray-500 dark:text-gray-400`}
               >
                 Color Families
               </p>
@@ -1346,16 +1222,12 @@ export default function ShadesClient({
 
             <div>
               <p
-                className={`text-2xl font-bold ${
-                  isDark ? 'text-white' : 'text-gray-800'
-                }`}
+                className={`text-2xl font-bold text-gray-800 dark:text-white`}
               >
                 {uniqueNames.length}
               </p>
               <p
-                className={`text-xs ${
-                  isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}
+                className={`text-xs text-gray-500 dark:text-gray-400`}
               >
                 Unique Color Names
               </p>
@@ -1363,16 +1235,12 @@ export default function ShadesClient({
 
             <div>
               <p
-                className={`text-2xl font-bold ${
-                  isDark ? 'text-white' : 'text-gray-800'
-                }`}
+                className={`text-2xl font-bold text-gray-800 dark:text-white`}
               >
                 {allShades.length}
               </p>
               <p
-                className={`text-xs ${
-                  isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}
+                className={`text-xs text-gray-500 dark:text-gray-400`}
               >
                 Total Variations
               </p>

@@ -66,7 +66,7 @@ export default function ColorConversions({ hex }: ColorConversionsProps) {
   };
 
   return (
-    <div className={`backdrop-blur-md rounded-2xl p-2 shadow-lg relative ${
+    <div className={`backdrop-blur-md rounded-2xl p-3 shadow-lg relative ${
       isDark 
         ? 'bg-[#131322]/80 border border-white/10' 
         : 'bg-white/80 border border-[#e2e8f0]'

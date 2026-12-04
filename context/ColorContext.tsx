@@ -15,78 +15,101 @@ const ColorContext = createContext<ColorContextType | undefined>(undefined);
 
 interface ColorProviderProps {
   children: ReactNode;
-  initialColor?: string; // ✅ Add this to pass URL color
+  initialColor?: string; // ✅ pass the URL color here
 }
 
+const MAX_RECENT = 10;
+
+// Accepts "#abc", "ABC", "aabbcc", "#AABBCC" and returns "aabbcc".
+// Returns null if it is not a valid 3 or 6 digit hex value.
+const normalizeHex = (color: string): string | null => {
+  const clean = color.replace('#', '').trim().toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(clean)) return clean;
+  if (/^[0-9a-f]{3}$/.test(clean)) {
+    return clean
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
+  return null;
+};
+
 export function ColorProvider({ children, initialColor }: ColorProviderProps) {
-  // ✅ Use initialColor from URL or empty string
-  const [currentColor, setCurrentColor] = useState<string>(initialColor || '');
+  // ✅ Use initialColor from URL (cleaned), or empty string
+  const [currentColor, setCurrentColor] = useState<string>(
+    initialColor ? normalizeHex(initialColor) ?? '' : ''
+  );
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // Load recent colors from localStorage on mount
   useEffect(() => {
-    const saved = localStorage.getItem('recentColors');
-    if (saved) {
-      try {
+    try {
+      const saved = localStorage.getItem('recentColors');
+      if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setRecentColors(parsed);
+          const valid = parsed
+            .map((c) => (typeof c === 'string' ? normalizeHex(c) : null))
+            .filter((c): c is string => c !== null)
+            .slice(0, MAX_RECENT);
+          setRecentColors(valid);
         }
-      } catch (e) {
-        console.error('Failed to parse recent colors:', e);
       }
+    } catch (e) {
+      console.error('Failed to read recent colors:', e);
     }
   }, []);
 
   // ✅ Sync with URL when initialColor changes
   useEffect(() => {
-    if (initialColor && initialColor !== currentColor) {
-      setCurrentColor(initialColor);
+    const normalized = initialColor ? normalizeHex(initialColor) : null;
+    if (normalized) {
+      setCurrentColor((prev) => (prev === normalized ? prev : normalized));
     }
   }, [initialColor]);
 
   // Save recent colors to localStorage when updated
+  // (skipped while the list is empty, so the first render can't wipe saved data)
   useEffect(() => {
-    if (recentColors.length > 0) {
+    if (recentColors.length === 0) return;
+    try {
       localStorage.setItem('recentColors', JSON.stringify(recentColors));
+    } catch (e) {
+      console.error('Failed to save recent colors:', e);
     }
   }, [recentColors]);
 
-  const setColor = (color: string) => {
-    // Remove # if present and ensure it's 6 characters
-    const cleanColor = color.replace('#', '').toLowerCase();
-    if (cleanColor.length === 3) {
-      // Expand 3-digit hex to 6-digit
-      const expanded = cleanColor.split('').map(c => c + c).join('');
-      setCurrentColor(expanded);
-      addRecentColor(expanded);
-    } else if (cleanColor.length === 6) {
-      setCurrentColor(cleanColor);
-      addRecentColor(cleanColor);
-    } else {
-      console.warn('Invalid color format:', color);
-    }
-  };
-
   const addRecentColor = (color: string) => {
-    setRecentColors(prev => {
-      // Remove duplicate if exists
-      const filtered = prev.filter(c => c !== color);
-      // Add to beginning, keep last 10
-      return [color, ...filtered].slice(0, 10);
+    const normalized = normalizeHex(color);
+    if (!normalized) return;
+
+    setRecentColors((prev) => {
+      // Remove duplicate if exists, add to beginning, keep the last 10
+      const filtered = prev.filter((c) => c !== normalized);
+      return [normalized, ...filtered].slice(0, MAX_RECENT);
     });
   };
 
+  const setColor = (color: string) => {
+    const normalized = normalizeHex(color);
+    if (!normalized) {
+      console.warn('Invalid color format:', color);
+      return;
+    }
+    setCurrentColor(normalized);
+    addRecentColor(normalized);
+  };
+
   return (
-    <ColorContext.Provider 
-      value={{ 
-        currentColor, 
-        setColor, 
-        recentColors, 
+    <ColorContext.Provider
+      value={{
+        currentColor,
+        setColor,
+        recentColors,
         addRecentColor,
         isLoading,
-        setIsLoading
+        setIsLoading,
       }}
     >
       {children}

@@ -8,37 +8,42 @@ interface ThemeContextType {
   theme: Theme;
   toggleTheme: () => void;
   isDark: boolean;
+  mounted: boolean; // false until the client has read localStorage (use it to avoid icon flicker)
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  // ✅ Default 'light' — server-side la idhu use aagum
+  // ✅ Default 'light' — the server and the first render both use this
   const [theme, setTheme] = useState<Theme>('light');
   const [mounted, setMounted] = useState(false);
 
+  // Read the saved theme once on the client.
+  // The inline script in layout.tsx has already put the right class on <html>
+  // before the first paint, so there is no visible flash here.
   useEffect(() => {
-    setMounted(true);
-    const savedTheme = localStorage.getItem('theme') as Theme | null;
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-    if (savedTheme) {
-      setTheme(savedTheme);
-    } else if (prefersDark) {
-      setTheme('dark');
+    try {
+      const savedTheme = localStorage.getItem('theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        setTheme(savedTheme);
+      }
+    } catch {
+      // localStorage can be blocked (private mode); stay on light
     }
-    // else: light already default, no need to set
+    setMounted(true);
   }, []);
 
+  // Keep <html> and localStorage in sync when the theme changes
   useEffect(() => {
     if (!mounted) return;
 
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.style.colorScheme = theme;
+    try {
+      localStorage.setItem('theme', theme);
+    } catch {
+      // ignore
     }
-    localStorage.setItem('theme', theme);
   }, [theme, mounted]);
 
   const toggleTheme = () => {
@@ -47,7 +52,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // ✅ NO "return null" gate — children always render
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, isDark: theme === 'dark' }}>
+    <ThemeContext.Provider
+      value={{ theme, toggleTheme, isDark: theme === 'dark', mounted }}
+    >
       {children}
     </ThemeContext.Provider>
   );

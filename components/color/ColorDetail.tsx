@@ -14,6 +14,7 @@ import {
   isValidHex,
 } from '@/lib/color-utils';
 import DynamicSocialShare from '@/app/DynamicSocialShare';
+import ColorCssExamples from '@/components/color/ColorCssExamples';
 import {
   Copy,
   Check,
@@ -700,6 +701,10 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
           </h2>
           <GradientGenerator hex={hex} />
         </section>
+
+{/* HTML + CSS Examples */}
+        <ColorCssExamples hex={hex} isDark={isDark} />
+
 
         <ColorDynamicFAQ
           hex={hex}

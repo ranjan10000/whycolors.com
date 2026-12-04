@@ -18,14 +18,12 @@ const navLinks = [
 ];
 
 export default function Header() {
-  const { theme, toggleTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const { theme, toggleTheme, mounted } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeHash, setActiveHash] = useState('');
   const pathname = usePathname();
 
   useEffect(() => {
-    setMounted(true);
     setActiveHash(window.location.hash);
     const onHashChange = () => setActiveHash(window.location.hash);
     window.addEventListener('hashchange', onHashChange);
@@ -49,12 +47,13 @@ export default function Header() {
     }
   };
 
-  if (!mounted) return null;
+  // ✅ No "if (!mounted) return null" — the header is in the server HTML,
+  // so it doesn't pop in (and push the page down) after hydration.
 
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white/80 backdrop-blur-md dark:border-gray-800 dark:bg-gray-950/80">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        
+
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2 font-bold text-lg text-gray-900 dark:text-white">
           <Palette className="h-5 w-5 text-violet-600 dark:text-violet-400" />
@@ -70,10 +69,10 @@ export default function Header() {
                 key={link.href}
                 href={pathname === '/' ? link.href : `/${link.href}`}
                 onClick={(e) => handleNavClick(e, link.href)}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+                className={`rounded-lg px-3 py-1.5 text-sm md:text-base font-semibold transition-colors ${
                   isActive
                     ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
-                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-900 dark:hover:text-white'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-900 dark:hover:text-white'
                 }`}
               >
                 {link.label}
@@ -85,13 +84,17 @@ export default function Header() {
         {/* Action Buttons */}
         <div className="flex items-center gap-2">
           {/* Theme Switcher */}
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-900"
-          >
-            {theme === 'light' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
+      {/* Theme Switcher */}
+<button
+  type="button"
+  onClick={toggleTheme}
+  aria-label="Toggle theme"
+  className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-900"
+>
+  {/* Both icons are in the server HTML; CSS shows the right one on first paint */}
+  <Sun className="block h-6 w-6 dark:hidden" aria-hidden="true" />
+  <Moon className="hidden h-6 w-6 dark:block" aria-hidden="true" />
+</button>
 
           {/* Mobile Menu Button */}
           <button
