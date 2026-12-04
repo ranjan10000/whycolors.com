@@ -68,7 +68,7 @@ export default function RelatedColors({
   colorName,
   colorPath = '/color',
   palettesPath = '/color/palettes',
-  shadesPath = '/color/shades',
+  shadesPath = '/shades',
   similarCount = 8,
 }: RelatedColorsProps) {
   const used = new Set<string>([hex]);
