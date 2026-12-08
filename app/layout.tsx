@@ -14,20 +14,6 @@ export const metadata: Metadata = {
     'Find the perfect color codes for your next project. Our color tools include a powerful color picker, interactive color wheel, detailed color chart, and complete HTML color names reference. Get Hex, RGB, HSL, and OKLCH values instantly. Start picking colors today!',
 };
 
-// ✅ Runs before the first paint: puts the "dark" class on <html> if the user
-// saved dark mode. This is what removes the white flash on page load.
-const themeInitScript = `
-(function () {
-  try {
-    var theme = localStorage.getItem('theme');
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-      document.documentElement.style.colorScheme = 'dark';
-    }
-  } catch (e) {}
-})();
-`;
-
 function LoadingFallback() {
   return (
     <div className="min-h-[60vh] flex items-center justify-center">
@@ -50,9 +36,6 @@ export default function RootLayout({
     // suppressHydrationWarning: the script above changes the class before React loads
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* ✅ Theme script FIRST, so it runs before anything else */}
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-
         {/* ✅ AdSense in <head> — same as Solvezi */}
         <link rel="preconnect" href="https://www.googletagmanager.com" />
         <link

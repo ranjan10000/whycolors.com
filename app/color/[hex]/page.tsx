@@ -60,10 +60,42 @@ export default async function ColorPage({ params }: ColorPageProps) {
   const cmyk = hexToCmyk(cleanHex);
   const contrast = getContrastColor(cleanHex);
 
+    const pageUrl = `https://www.whycolors.com/color/${cleanHex}`;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${pageUrl}#breadcrumb`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whycolors.com' },
+          { '@type': 'ListItem', position: 2, name: 'Color', item: 'https://www.whycolors.com/color' },
+          { '@type': 'ListItem', position: 3, name: `${colorName} ${fullHex}`, item: pageUrl },
+        ],
+      },
+      {
+        '@type': 'WebPage',
+        '@id': pageUrl,
+        url: pageUrl,
+        name: `${fullHex} ${colorName} Color`,
+        description: `${colorName} is a ${colorFamily} color with hex code ${fullHex}.`,
+        breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+        primaryImageOfPage: `https://www.whycolors.com/api/og/color?hex=${cleanHex}`,
+      },
+    ],
+  };
+
   // Step 5: Render
   return (
 
     <div className="min-h-screen bg-gray-50 dark:bg-[#090911] transition-colors duration-300">
+     <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+        }}
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 pt-6 sm:pt-8">
         {/* ============================================================
             BREADCRUMB + SOCIAL SHARE ROW
@@ -271,18 +303,6 @@ export async function generateMetadata({
       category: 'color',
       applicationName: 'WhyColors',
       referrer: 'origin-when-cross-origin',
-
-      other: {
-        'application/ld+json': JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'Color',
-          name: colorName,
-          color: fullHex,
-          description: `${colorName} is a ${colorFamily} color with hex code ${fullHex}.`,
-          url: `https://www.whycolors.com/color/${cleanHex}`,
-          image: `https://www.whycolors.com/api/og/color?hex=${cleanHex}`,
-        }),
-      },
     };
   } catch (error) {
     console.error('Error generating metadata:', error);

@@ -46,9 +46,41 @@ export default async function ShadesPage({ params }: ShadesPageProps) {
     const pageTitle = `Shades Of ${colorName} - ${fullHex}`;
   const pageDescription = `Explore 100+ shades of ${colorName} (${fullHex}) including tints, tones, and dark variations.`;
   const ogImage = `https://www.whycolors.com/api/og/shades?hex=${cleanHex}`;
+
+  const pageUrl = `https://www.whycolors.com/shades/${cleanHex}`;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${pageUrl}#breadcrumb`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whycolors.com' },
+          { '@type': 'ListItem', position: 2, name: 'Shades', item: 'https://www.whycolors.com/shades' },
+          { '@type': 'ListItem', position: 3, name: `Shades of ${colorName} ${fullHex}`, item: pageUrl },
+        ],
+      },
+      {
+        '@type': 'CollectionPage',
+        '@id': pageUrl,
+        name: `Shades of ${colorName} - ${fullHex}`,
+        description: `Explore 100+ shades of ${colorName} (${fullHex}) including tints, tones, and dark variations.`,
+        url: pageUrl,
+        image: `https://www.whycolors.com/api/og/shades?hex=${cleanHex}`,
+        breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+      },
+    ],
+  };
   
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#090911] transition-colors duration-300">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+        }}
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pt-6 sm:pt-8">
         {/* ============================================================
             BREADCRUMB + SOCIAL SHARE ROW
@@ -246,18 +278,6 @@ export async function generateMetadata({
       category: 'color',
       applicationName: 'WhyColors',
       referrer: 'origin-when-cross-origin',
-
-      other: {
-        'application/ld+json': JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'Color',
-          name: colorName,
-          color: fullHex,
-          description: `${colorName} color with 100+ shades, tints, and variations for design use.`,
-          url: `https://www.whycolors.com/shades/${cleanHex}`,
-          image: `https://www.whycolors.com/api/og/shades?hex=${cleanHex}`,
-        }),
-      },
     };
   } catch (error) {
     console.error('Error generating shades metadata:', error);

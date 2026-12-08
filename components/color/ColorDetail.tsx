@@ -54,7 +54,6 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
   const [inputValue, setInputValue] = useState(
     `#${initialHex.toUpperCase()}`
   );
-  const [mounted, setMounted] = useState(false);
 
   /* ============================================================
    * ✅ Context ready check
@@ -96,11 +95,6 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
 
     document.title = `${fullHex} ${colorName} - Color Details, HEX, RGB, Shades & Gradients`;
   }, [colorName, fullHex]);
-
-  // Hydration
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Update input value when hex changes (e.g. picker)
   useEffect(() => {
@@ -193,51 +187,6 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
     { label: 'HSV', value: hsv, format: 'hsv' },
     { label: 'CMYK', value: cmyk, format: 'cmyk' },
   ];
-
-  if (!mounted) return null;
-
-  /* ============================================================
-   * ✅ Loading — context ready ஆகும்வரை (initial)
-   * ============================================================ */
-  if (isLoading || !isContextReady) {
-    return (
-      <div
-        className={`min-h-screen p-4 sm:p-6 md:p-10 ${
-          isDark ? 'bg-[#090911] text-gray-100' : 'bg-white text-gray-800'
-        }`}
-        role="status"
-        aria-live="polite"
-      >
-        <div className="max-w-7xl mx-auto flex items-center justify-center h-[60vh]">
-          <div className="text-center space-y-4">
-            <div className="relative w-20 h-20 mx-auto">
-              <div
-                className={`absolute inset-0 border-4 rounded-full ${
-                  isDark ? 'border-white/10' : 'border-gray-200'
-                }`}
-              />
-              <div className="absolute inset-0 border-4 border-[#7c3aed] rounded-full border-t-transparent animate-spin" />
-            </div>
-            <p
-              className={`font-medium animate-pulse ${
-                isDark ? 'text-gray-400' : 'text-gray-600'
-              }`}
-            >
-              Loading color...
-            </p>
-            <div
-              className={`flex items-center justify-center gap-2 text-sm ${
-                isDark ? 'text-gray-500' : 'text-gray-400'
-              }`}
-            >
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              <span>#{initialHex.toUpperCase()}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div

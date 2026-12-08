@@ -183,13 +183,30 @@ export default async function ColorPalettePage({
     notFound();
   }
 
+  const pageUrl = `https://www.whycolors.com/color/palettes/${cleanHex}`;
+
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: `${colorName} Color Palettes`,
-    description: `A collection of ${colorName} color palettes including complementary and harmonious colors.`,
-    url: `https://www.whycolors.com/color/palettes/${cleanHex}`,
-    image: `https://www.whycolors.com/api/og/palette?hex=${cleanHex}`,
+    '@graph': [
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${pageUrl}#breadcrumb`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.whycolors.com' },
+          { '@type': 'ListItem', position: 2, name: 'Color', item: 'https://www.whycolors.com/color' },
+          { '@type': 'ListItem', position: 3, name: `${colorName} Palettes ${fullHex}`, item: pageUrl },
+        ],
+      },
+      {
+        '@type': 'CollectionPage',
+        '@id': pageUrl,
+        name: `${colorName} Color Palettes`,
+        description: `A collection of ${colorName} color palettes including complementary and harmonious colors.`,
+        url: pageUrl,
+        image: `https://www.whycolors.com/api/og/palette?hex=${cleanHex}`,
+        breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+      },
+    ],
   };
 
   // Derived from the registry — keys/labels can't drift out of sync with the lib
