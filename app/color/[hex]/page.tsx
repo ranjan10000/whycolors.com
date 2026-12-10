@@ -226,13 +226,13 @@ export async function generateMetadata({
     const hsl = hexToHsl(cleanHex);
 
     const descriptionParts = [
-      `Explore ${colorName} (${fullHex})`,
-      rgb ? `RGB: ${rgb}` : '',
-      hsl ? `HSL: ${hsl}` : '',
-      `Part of the ${colorFamily} color family`,
-    ].filter(Boolean);
+  `${colorName} color is part of the ${colorFamily} color family.`,
+  `HEX: ${fullHex}`,
+  rgb ? `RGB: ${rgb}` : '',
+  hsl ? `HSL: ${hsl}` : '',
+].filter(Boolean);
 
-    const description = descriptionParts.join(' • ');
+const description = descriptionParts.join(' ');
 
     const keywords = [
       colorName,
@@ -259,7 +259,7 @@ export async function generateMetadata({
       keywords,
       openGraph: {
         title,
-        description: `Explore ${colorName} (${fullHex}) with conversions, shades, tints, harmonies, and similar colors.`,
+        description: `Explore ${colorName} color (${fullHex}) with conversions, shades, tints, harmonies, and similar colors.`,
         url: `https://www.whycolors.com/color/${cleanHex}`,
         siteName: 'WhyColors',
         images: [
@@ -278,7 +278,7 @@ export async function generateMetadata({
       twitter: {
         card: 'summary_large_image',
         title,
-        description: `Explore ${colorName} (${fullHex}) with conversions, shades, tints, harmonies, and similar colors.`,
+        description: `Explore ${colorName} color (${fullHex}) with conversions, shades, tints, harmonies, and similar colors.`,
         images: [`https://www.whycolors.com/api/og/color?hex=${cleanHex}`],
         site: '@whycolors',
         creator: '@whycolors',
