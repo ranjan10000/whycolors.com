@@ -251,7 +251,7 @@ export async function generateMetadata({
       'similar colors',
     ].join(', ');
 
-    const title = `${fullHex} ${colorName} Color`;
+    const title = `${colorName} Color (${fullHex})`;
 
     return {
       title,
