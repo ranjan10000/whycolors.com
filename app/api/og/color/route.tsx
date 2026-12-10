@@ -7,10 +7,7 @@ export const runtime = 'edge';
 
 const FALLBACK_HEX = '8b5cf6';
 
-type ColorVariant = {
-  label: string;
-  color: string;
-};
+type ColorVariant = { label: string; color: string };
 
 function safeHex(
   callback: () => string | null | undefined,
@@ -33,18 +30,15 @@ function getCleanHex(rawHex: string | null): string {
     : FALLBACK_HEX;
 }
 
-// Picks whichever of dark/white text has the higher contrast on this background
-function getTextColor(color: string): string {
+function isLightColor(color: string): boolean {
   try {
-    return chroma.contrast(color, '#ffffff') >= chroma.contrast(color, '#111827')
-      ? '#ffffff'
-      : '#111827';
+    return chroma.contrast(color, '#ffffff') < chroma.contrast(color, '#111827');
   } catch {
-    return '#ffffff';
+    return false;
   }
 }
 
-// Changes only lightness, so hue and saturation are preserved (unlike Lab darken())
+// Changes only lightness, so hue and saturation are preserved
 function scaleLightness(color: chroma.Color, factor: number): chroma.Color {
   const [h, s, l] = color.hsl();
   return chroma.hsl(
@@ -57,19 +51,9 @@ function scaleLightness(color: chroma.Color, factor: number): chroma.Color {
 function formatRgb(hex: string): string {
   try {
     const [r, g, b] = chroma(hex).rgb();
-    return `rgb(${r}, ${g}, ${b})`;
+    return `RGB ${r}, ${g}, ${b}`;
   } catch {
-    return '—';
-  }
-}
-
-function formatHsl(hex: string): string {
-  try {
-    const [h, s, l] = chroma(hex).hsl();
-    const hue = Number.isFinite(h) ? Math.round(h) : 0;
-    return `hsl(${hue}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`;
-  } catch {
-    return '—';
+    return '';
   }
 }
 
@@ -81,33 +65,22 @@ function getColorVariants(hex: string): ColorVariant[] {
       return chroma(FALLBACK_HEX);
     }
   })();
-
   const baseHex = baseColor.hex().toLowerCase();
 
   return [
     { label: 'DEEP', color: safeHex(() => scaleLightness(baseColor, 0.55).hex(), baseHex) },
     { label: 'BASE', color: baseHex },
-    {
-      label: 'SOFT',
-      color: safeHex(() => chroma.mix(baseColor, '#ffffff', 0.28).hex(), baseHex),
-    },
-    {
-      label: 'TINT',
-      color: safeHex(() => chroma.mix(baseColor, '#ffffff', 0.58).hex(), baseHex),
-    },
-    {
-      label: 'GLOW',
-      color: safeHex(() => chroma.mix(baseColor, '#ffffff', 0.8).hex(), baseHex),
-    },
+    { label: 'SOFT', color: safeHex(() => chroma.mix(baseColor, '#ffffff', 0.28).hex(), baseHex) },
+    { label: 'TINT', color: safeHex(() => chroma.mix(baseColor, '#ffffff', 0.58).hex(), baseHex) },
+    { label: 'GLOW', color: safeHex(() => chroma.mix(baseColor, '#ffffff', 0.8).hex(), baseHex) },
   ];
 }
 
-// Long names need a smaller font so they never overflow the card
 function getNameFontSize(name: string): number {
   if (name.length > 22) return 76;
-  if (name.length > 16) return 92;
-  if (name.length > 11) return 110;
-  return 128;
+  if (name.length > 16) return 96;
+  if (name.length > 11) return 120;
+  return 148;
 }
 
 export async function GET(request: Request) {
@@ -117,44 +90,28 @@ export async function GET(request: Request) {
     const fullHex = `#${cleanHex.toUpperCase()}`;
 
     const colorName = getColorName(fullHex) || 'Color';
-    const rgbText = formatRgb(cleanHex);
-    const hslText = formatHsl(cleanHex);
-
-    let luminance = 0;
-    try {
-      const lum = chroma(cleanHex).luminance();
-      luminance = Number.isFinite(lum) ? lum : 0;
-    } catch {
-      luminance = 0;
-    }
-
-    // Text colors derive from the background by real contrast
-    const isLight = getTextColor(cleanHex) === '#111827';
-    const ink = isLight ? '#0b0f19' : '#ffffff';
-    const inkSoft = isLight ? 'rgba(11,15,25,0.68)' : 'rgba(255,255,255,0.78)';
-    const inkLine = isLight ? 'rgba(11,15,25,0.22)' : 'rgba(255,255,255,0.38)';
-    const inkPanel = isLight ? 'rgba(11,15,25,0.07)' : 'rgba(255,255,255,0.14)';
-
-    const baseColor = chroma(cleanHex);
-    const bgDeep = safeHex(() => scaleLightness(baseColor, 0.6).hex(), fullHex.toLowerCase());
-    const variants = getColorVariants(cleanHex);
-
     const nameSize = getNameFontSize(colorName);
 
-    const variantChips = variants.map(({ label, color }, idx) => (
-      <div
-        key={`${label}-${color}`}
-        style={{
-          width: '84px',
-          height: '84px',
-          display: 'flex',
-          borderRadius: '24px',
-          backgroundColor: color,
-          border: `3px solid ${inkLine}`,
-          marginLeft: idx === 0 ? '0px' : '14px',
-        }}
-      />
-    ));
+    const isLight = isLightColor(cleanHex);
+    const ink = isLight ? '#0b0f19' : '#ffffff';
+    const inkSoft = isLight ? 'rgba(11,15,25,0.60)' : 'rgba(255,255,255,0.70)';
+    const inkLine = isLight ? 'rgba(11,15,25,0.18)' : 'rgba(255,255,255,0.30)';
+
+    const baseColor = chroma(cleanHex);
+    const bgEdge = safeHex(
+      () => scaleLightness(baseColor, isLight ? 0.86 : 0.62).hex(),
+      fullHex.toLowerCase()
+    );
+    const variants = getColorVariants(cleanHex);
+
+    const labelStyle = {
+      display: 'flex',
+      flex: 1,
+      fontSize: '14px',
+      fontWeight: 700,
+      letterSpacing: '0.22em',
+      color: inkSoft,
+    } as const;
 
     return new ImageResponse(
       (
@@ -163,202 +120,146 @@ export async function GET(request: Request) {
             width: '100%',
             height: '100%',
             display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
             position: 'relative',
             overflow: 'hidden',
-            padding: '52px 64px',
             backgroundColor: fullHex,
-            backgroundImage: `linear-gradient(135deg, ${fullHex} 0%, ${fullHex} 45%, ${bgDeep} 100%)`,
+            backgroundImage: `linear-gradient(160deg, ${fullHex} 0%, ${fullHex} 35%, ${bgEdge} 100%)`,
             color: ink,
             fontFamily: 'Arial, Helvetica, sans-serif',
           }}
         >
-          {/* Decorative rings */}
+          {/* Soft light glow: gives depth to the flat color */}
           <div
             style={{
               position: 'absolute',
-              top: '-220px',
-              right: '-160px',
-              width: '620px',
-              height: '620px',
+              top: '-320px',
+              left: '-260px',
+              width: '1000px',
+              height: '1000px',
               display: 'flex',
               borderRadius: '999px',
-              backgroundColor: isLight
-                ? 'rgba(255,255,255,0.28)'
-                : 'rgba(255,255,255,0.10)',
-            }}
-          />
-          <div
-            style={{
-              position: 'absolute',
-              top: '-90px',
-              right: '-30px',
-              width: '360px',
-              height: '360px',
-              display: 'flex',
-              borderRadius: '999px',
-              border: `3px solid ${inkLine}`,
+              backgroundImage: `radial-gradient(circle, rgba(255,255,255,${
+                isLight ? 0.5 : 0.24
+              }) 0%, rgba(255,255,255,0) 65%)`,
             }}
           />
 
-          {/* Top bar */}
+          {/* Content */}
           <div
             style={{
               position: 'relative',
+              width: '100%',
+              height: '100%',
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: 'column',
               justifyContent: 'space-between',
+              padding: '64px 80px',
             }}
           >
+            {/* Top: brand */}
             <div style={{ display: 'flex', alignItems: 'center' }}>
               <div
                 style={{
-                  width: '34px',
-                  height: '34px',
+                  width: '14px',
+                  height: '14px',
                   display: 'flex',
-                  borderRadius: '11px',
+                  borderRadius: '999px',
                   backgroundColor: ink,
                   marginRight: '14px',
                 }}
               />
               <span
                 style={{
-                  fontSize: '30px',
-                  fontWeight: 800,
-                  letterSpacing: '-0.04em',
+                  fontSize: '24px',
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
                 }}
               >
                 whycolors.com
               </span>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                padding: '10px 20px',
-                borderRadius: '999px',
-                backgroundColor: inkPanel,
-                border: `2px solid ${inkLine}`,
-                fontSize: '18px',
-                fontWeight: 800,
-                letterSpacing: '0.16em',
-              }}
-            >
-              COLOR PROFILE
-            </div>
-          </div>
-
-          {/* Hero: name + hex */}
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <span
-              style={{
-                fontSize: '24px',
-                fontWeight: 800,
-                letterSpacing: '0.18em',
-                color: inkSoft,
-                marginBottom: '10px',
-              }}
-            >
-              {luminance > 0.5 ? 'LIGHT COLOR' : 'DARK COLOR'}
-            </span>
-
-            <h1
-              style={{
-                margin: 0,
-                fontSize: `${nameSize}px`,
-                lineHeight: 1,
-                fontWeight: 800,
-                letterSpacing: '-0.055em',
-                maxWidth: '1060px',
-              }}
-            >
-              {colorName}
-            </h1>
-
-            <span
-              style={{
-                marginTop: '14px',
-                fontSize: '58px',
-                fontWeight: 700,
-                fontFamily: 'monospace',
-                letterSpacing: '-0.03em',
-                color: inkSoft,
-              }}
-            >
-              {fullHex}
-            </span>
-          </div>
-
-          {/* Bottom: values + tonal chips */}
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'flex-end',
-              justifyContent: 'space-between',
-            }}
-          >
+            {/* Middle: name + codes */}
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span
-                  style={{
-                    width: '70px',
-                    fontSize: '20px',
-                    fontWeight: 800,
-                    letterSpacing: '0.12em',
-                    color: inkSoft,
-                  }}
-                >
-                  RGB
-                </span>
-                <span
-                  style={{
-                    fontSize: '28px',
-                    fontWeight: 700,
-                    fontFamily: 'monospace',
-                  }}
-                >
-                  {rgbText}
-                </span>
-              </div>
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: `${nameSize}px`,
+                  lineHeight: 1,
+                  fontWeight: 800,
+                  letterSpacing: '-0.05em',
+                  maxWidth: '1040px',
+                }}
+              >
+                {colorName}
+              </h1>
+
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  marginTop: '10px',
+                  marginTop: '28px',
                 }}
               >
                 <span
                   style={{
-                    width: '70px',
-                    fontSize: '20px',
-                    fontWeight: 800,
-                    letterSpacing: '0.12em',
+                    fontSize: '34px',
+                    fontWeight: 700,
+                    fontFamily: 'monospace',
+                    letterSpacing: '0.08em',
+                  }}
+                >
+                  {fullHex}
+                </span>
+                <div
+                  style={{
+                    width: '2px',
+                    height: '30px',
+                    display: 'flex',
+                    backgroundColor: inkLine,
+                    margin: '0 24px',
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: '24px',
+                    fontWeight: 600,
+                    fontFamily: 'monospace',
                     color: inkSoft,
                   }}
                 >
-                  HSL
-                </span>
-                <span
-                  style={{
-                    fontSize: '28px',
-                    fontWeight: 700,
-                    fontFamily: 'monospace',
-                  }}
-                >
-                  {hslText}
+                  {formatRgb(cleanHex)}
                 </span>
               </div>
             </div>
 
-            <div style={{ display: 'flex' }}>{variantChips}</div>
+            {/* Bottom: seamless tonal strip + labels */}
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  width: '100%',
+                  height: '56px',
+                  borderRadius: '16px',
+                  overflow: 'hidden',
+                  border: `2px solid ${inkLine}`,
+                }}
+              >
+                {variants.map(({ label, color }) => (
+                  <div
+                    key={label}
+                    style={{ display: 'flex', flex: 1, backgroundColor: color }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: 'flex', marginTop: '14px' }}>
+                {variants.map(({ label }) => (
+                  <span key={label} style={labelStyle}>
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       ),
@@ -366,7 +267,10 @@ export async function GET(request: Request) {
         width: 1200,
         height: 630,
         headers: {
-          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Cache-Control':
+            process.env.NODE_ENV === 'production'
+              ? 'public, max-age=31536000, immutable'
+              : 'no-store',
         },
       }
     );

@@ -7,9 +7,11 @@ export const runtime = 'edge';
 
 const FALLBACK_HEX = '8b5cf6';
 
-/**
- * Safe wrapper: returns fallback if operation fails or returns null.
- */
+// Index 0 = darkest, index 8 = lightest
+const SHADE_LABELS = [
+  '900', '800', '700', '600', '500', '400', '300', '200', '100',
+];
+
 function safeHex(
   fn: () => string | null | undefined,
   fallback: string
@@ -24,7 +26,7 @@ function safeHex(
   }
 }
 
-function getCleanHex(rawHex: string | null) {
+function getCleanHex(rawHex: string | null): string {
   const sanitized = sanitizeHex(rawHex || FALLBACK_HEX);
   return sanitized && isValidHex(sanitized)
     ? sanitized.toLowerCase()
@@ -32,7 +34,7 @@ function getCleanHex(rawHex: string | null) {
 }
 
 // Picks whichever of dark/white text has the higher contrast on this background
-function getTextColor(color: string) {
+function getTextColor(color: string): string {
   try {
     return chroma.contrast(color, '#ffffff') >= chroma.contrast(color, '#111827')
       ? '#ffffff'
@@ -42,14 +44,12 @@ function getTextColor(color: string) {
   }
 }
 
-// Changes only lightness, so hue and saturation are preserved (unlike Lab darken())
-function scaleLightness(color: chroma.Color, factor: number): chroma.Color {
-  const [h, s, l] = color.hsl();
-  return chroma.hsl(
-    Number.isFinite(h) ? h : 0,
-    Number.isFinite(s) ? s : 0,
-    Math.max(0.03, (Number.isFinite(l) ? l : 0.5) * factor)
-  );
+function rgba(color: string, alpha: number): string {
+  try {
+    return chroma(color).alpha(alpha).css();
+  } catch {
+    return `rgba(139,92,246,${alpha})`;
+  }
 }
 
 function createShadeScale(hex: string) {
@@ -78,24 +78,36 @@ function createShadeScale(hex: string) {
       shades.push(baseHex);
       continue;
     }
-
-    const progress = index / 8;
-    const lightness = 0.08 + progress * 0.84;
-
+    const lightness = 0.08 + (index / 8) * 0.84;
     shades.push(
       safeHex(() => chroma(hex).set('hsl.l', lightness).hex(), baseHex)
     );
   }
 
-  return { shades, baseIndex, baseLightness: normalizedLightness };
+  return { shades, baseIndex };
 }
 
-// Title is "Shades of {name}", so size it by total length
-function getTitleFontSize(title: string): number {
-  if (title.length > 28) return 56;
-  if (title.length > 22) return 68;
-  if (title.length > 16) return 82;
-  return 100;
+// Dark canvas that keeps the base hue
+function getCanvasHex(hex: string): string {
+  try {
+    const [rawH, rawS, rawL] = chroma(hex).hsl();
+    const h = Number.isFinite(rawH) ? rawH : 0;
+    const s = Number.isFinite(rawS) ? rawS : 0;
+    const l = Number.isFinite(rawL) ? rawL : 0.5;
+    return chroma
+      .hsl(h, Math.min(s, 0.6), Math.max(0.06, Math.min(0.13, l * 0.2)))
+      .hex();
+  } catch {
+    return '#0d0a24';
+  }
+}
+
+// The name sits in the left column, so long names need a smaller font
+function getNameFontSize(name: string): number {
+  if (name.length > 18) return 48;
+  if (name.length > 13) return 62;
+  if (name.length > 8) return 78;
+  return 96;
 }
 
 export async function GET(request: Request) {
@@ -108,89 +120,96 @@ export async function GET(request: Request) {
 
     const { shades, baseIndex } = createShadeScale(cleanHex);
 
-    const shadeLabels = [
-      '900', '800', '700', '600', '500', '400', '300', '200', '100',
-    ];
+    const canvas = getCanvasHex(cleanHex);
+    const nameSize = getNameFontSize(colorName);
 
-    // Hero text colors derive from the base color so contrast is always good
-    const isLight = getTextColor(cleanHex) === '#111827';
-    const ink = isLight ? '#0b0f19' : '#ffffff';
-    const inkSoft = isLight ? 'rgba(11,15,25,0.68)' : 'rgba(255,255,255,0.78)';
-    const inkLine = isLight ? 'rgba(11,15,25,0.22)' : 'rgba(255,255,255,0.38)';
-    const inkPanel = isLight ? 'rgba(11,15,25,0.07)' : 'rgba(255,255,255,0.14)';
+    const PILL_HEIGHT = 80;
+    const OVERLAP = 26;
+    // The part of each pill not covered by the next one. Text is centered here.
+    const VISIBLE = PILL_HEIGHT - OVERLAP;
 
-    const bgDeep = safeHex(
-      () => scaleLightness(chroma(cleanHex), 0.6).hex(),
-      fullHex.toLowerCase()
-    );
+    // Lightest first (index 8) down to darkest last (index 0).
+    // Later siblings paint on top, so each lower pill covers the bottom
+    // edge of the pill above it.
+    const order = Array.from({ length: 9 }, (_, i) => 8 - i);
 
-    const title = `Shades of ${colorName}`;
-    const titleSize = getTitleFontSize(title);
-
-    const stripes = shades.map((color, index) => {
-      const isBase = index === baseIndex;
+    const pills = order.map((shadeIndex, position) => {
+      const color = shades[shadeIndex];
       const textColor = getTextColor(color);
+      const isBase = shadeIndex === baseIndex;
 
       return (
         <div
-          key={`${index}-${color}`}
+          key={`${shadeIndex}-${color}`}
           style={{
-            flex: 1,
+            width: '560px',
+            height: `${PILL_HEIGHT}px`,
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'space-between',
-            padding: '24px 16px',
+            marginTop: position === 0 ? '0px' : `-${OVERLAP}px`,
+            padding: '0 44px',
+            borderRadius: '999px',
             backgroundColor: color,
+            border: '1px solid rgba(255,255,255,0.14)',
+            boxShadow: '0 -10px 24px rgba(0,0,0,0.38)',
             color: textColor,
           }}
         >
           <div
             style={{
               display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'flex-start',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              height: `${VISIBLE}px`,
             }}
           >
             <span
               style={{
-                fontSize: '20px',
-                fontWeight: 800,
-                letterSpacing: '0.08em',
-                opacity: 0.85,
+                fontSize: '23px',
+                fontWeight: 700,
+                fontFamily: 'monospace',
+                letterSpacing: '-0.02em',
               }}
             >
-              {shadeLabels[index]}
+              {color.toUpperCase()}
             </span>
 
-            {isBase && (
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              {isBase && (
+                <div style={{ display: 'flex', alignItems: 'center', marginRight: '18px' }}>
+                  <div
+                    style={{
+                      width: '9px',
+                      height: '9px',
+                      display: 'flex',
+                      borderRadius: '999px',
+                      backgroundColor: textColor,
+                      marginRight: '8px',
+                    }}
+                  />
+                  <span
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: 800,
+                      letterSpacing: '0.18em',
+                    }}
+                  >
+                    BASE
+                  </span>
+                </div>
+              )}
               <span
                 style={{
-                  display: 'flex',
-                  marginTop: '10px',
-                  padding: '5px 12px',
-                  borderRadius: '999px',
-                  backgroundColor: textColor,
-                  color: color,
-                  fontSize: '15px',
+                  fontSize: '16px',
                   fontWeight: 800,
-                  letterSpacing: '0.1em',
+                  letterSpacing: '0.14em',
+                  opacity: 0.7,
                 }}
               >
-                BASE
+                {SHADE_LABELS[shadeIndex]}
               </span>
-            )}
+            </div>
           </div>
-
-          <span
-            style={{
-              fontSize: '22px',
-              fontWeight: 700,
-              fontFamily: 'monospace',
-              letterSpacing: '-0.04em',
-            }}
-          >
-            {color.toUpperCase()}
-          </span>
         </div>
       );
     });
@@ -202,182 +221,132 @@ export async function GET(request: Request) {
             width: '100%',
             height: '100%',
             display: 'flex',
-            flexDirection: 'column',
+            position: 'relative',
             overflow: 'hidden',
-            backgroundColor: fullHex,
+            backgroundColor: canvas,
+            backgroundImage: `linear-gradient(180deg, ${canvas} 0%, ${canvas} 50%, ${rgba(fullHex, 0.55)} 100%)`,
+            color: '#ffffff',
             fontFamily: 'Arial, Helvetica, sans-serif',
           }}
         >
-          {/* Top: base color hero */}
+          {/* Left: identity */}
           <div
             style={{
-              flex: 1,
-              position: 'relative',
+              width: '560px',
+              height: '100%',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
-              overflow: 'hidden',
-              padding: '44px 64px 34px',
-              backgroundColor: fullHex,
-              backgroundImage: `linear-gradient(135deg, ${fullHex} 0%, ${fullHex} 45%, ${bgDeep} 100%)`,
-              color: ink,
+              padding: '60px 0px 60px 72px',
             }}
           >
-            {/* Decorative rings */}
-            <div
-              style={{
-                position: 'absolute',
-                top: '-260px',
-                right: '-150px',
-                width: '560px',
-                height: '560px',
-                display: 'flex',
-                borderRadius: '999px',
-                backgroundColor: isLight
-                  ? 'rgba(255,255,255,0.28)'
-                  : 'rgba(255,255,255,0.10)',
-              }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                top: '-120px',
-                right: '-40px',
-                width: '330px',
-                height: '330px',
-                display: 'flex',
-                borderRadius: '999px',
-                border: `3px solid ${inkLine}`,
-              }}
-            />
-
-            {/* Top bar */}
-            <div
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <div
-                  style={{
-                    width: '34px',
-                    height: '34px',
-                    display: 'flex',
-                    borderRadius: '11px',
-                    backgroundColor: ink,
-                    marginRight: '14px',
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: '30px',
-                    fontWeight: 800,
-                    letterSpacing: '-0.04em',
-                  }}
-                >
-                  whycolors.com
-                </span>
-              </div>
-
+            <div style={{ display: 'flex', alignItems: 'center' }}>
               <div
                 style={{
+                  width: '14px',
+                  height: '14px',
                   display: 'flex',
-                  padding: '10px 20px',
                   borderRadius: '999px',
-                  backgroundColor: inkPanel,
-                  border: `2px solid ${inkLine}`,
-                  fontSize: '18px',
-                  fontWeight: 800,
-                  letterSpacing: '0.16em',
+                  backgroundColor: fullHex,
+                  boxShadow: `0 0 20px ${fullHex}`,
+                  marginRight: '14px',
+                }}
+              />
+              <span
+                style={{
+                  fontSize: '22px',
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
                 }}
               >
-                SHADE SPECTRUM
-              </div>
+                whycolors.com
+              </span>
             </div>
 
-            {/* Hero */}
             <div
               style={{
-                position: 'relative',
                 display: 'flex',
                 flexDirection: 'column',
+                paddingRight: '24px',
               }}
             >
               <span
                 style={{
-                  fontSize: '22px',
-                  fontWeight: 800,
-                  letterSpacing: '0.18em',
-                  color: inkSoft,
-                  marginBottom: '8px',
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  letterSpacing: '0.28em',
+                  color: 'rgba(255,255,255,0.55)',
+                  marginBottom: '18px',
                 }}
               >
-                TONAL COLOR SYSTEM
+                SHADES OF
               </span>
 
               <h1
                 style={{
                   margin: 0,
-                  fontSize: `${titleSize}px`,
+                  fontSize: `${nameSize}px`,
                   lineHeight: 1,
                   fontWeight: 800,
-                  letterSpacing: '-0.055em',
-                  maxWidth: '1070px',
+                  letterSpacing: '-0.05em',
                 }}
               >
-                {title}
+                {colorName}
               </h1>
 
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  marginTop: '12px',
+                  marginTop: '26px',
                 }}
               >
                 <span
                   style={{
-                    fontSize: '44px',
+                    fontSize: '30px',
                     fontWeight: 700,
                     fontFamily: 'monospace',
-                    letterSpacing: '-0.03em',
-                    color: inkSoft,
-                    marginRight: '18px',
+                    letterSpacing: '0.08em',
+                    color: 'rgba(255,255,255,0.85)',
                   }}
                 >
                   {fullHex}
                 </span>
-
+                <div
+                  style={{
+                    width: '2px',
+                    height: '26px',
+                    display: 'flex',
+                    backgroundColor: 'rgba(255,255,255,0.30)',
+                    margin: '0 20px',
+                  }}
+                />
                 <span
                   style={{
-                    display: 'flex',
-                    padding: '7px 16px',
-                    borderRadius: '999px',
-                    backgroundColor: inkPanel,
-                    border: `2px solid ${inkLine}`,
-                    fontSize: '17px',
-                    fontWeight: 800,
-                    letterSpacing: '0.12em',
+                    fontSize: '20px',
+                    fontWeight: 600,
+                    letterSpacing: '0.04em',
+                    color: 'rgba(255,255,255,0.60)',
                   }}
                 >
-                  {`9 TONES · BASE ${baseIndex + 1} OF 9`}
+                  9 tones
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Bottom: full-width shade strip */}
+          {/* Right: overlapping pill stack */}
           <div
             style={{
-              height: '230px',
+              flex: 1,
               display: 'flex',
-              flexDirection: 'row',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingRight: '24px',
             }}
           >
-            {stripes}
+            {pills}
           </div>
         </div>
       ),
@@ -385,14 +354,15 @@ export async function GET(request: Request) {
         width: 1200,
         height: 630,
         headers: {
-          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Cache-Control':
+            process.env.NODE_ENV === 'production'
+              ? 'public, max-age=31536000, immutable'
+              : 'no-store',
         },
       }
     );
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Unknown error';
-
+    const message = error instanceof Error ? error.message : 'Unknown error';
     console.error(`Failed to generate shades OG image: ${message}`);
 
     return new Response('Failed to generate the image', {
