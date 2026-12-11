@@ -36,6 +36,23 @@ export default function RootLayout({
     // suppressHydrationWarning: the script above changes the class before React loads
     <html lang="en" suppressHydrationWarning>
       <head>
+          <script
+    id="theme-bootstrap"
+    suppressHydrationWarning
+    dangerouslySetInnerHTML={{
+      __html: `
+        (function() {
+          try {
+            var theme = localStorage.getItem('theme');
+            var isDark = theme === 'dark' ||
+              (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.classList.toggle('dark', isDark);
+            document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+          } catch (e) {}
+        })();
+      `,
+    }}
+  />
         {/* ✅ AdSense in <head> — same as Solvezi */}
         <link rel="preconnect" href="https://www.googletagmanager.com" />
         <link
