@@ -1024,7 +1024,7 @@ export default function PaletteClient({
 
       {/* PALETTES — mobile 1, tablet 2, desktop 3 columns */}
       <div
-        className="grid grid-cols-1 gap-y-12 md:grid-cols-2 md:gap-x-6 md:gap-y-10"
+        className="grid grid-cols-1 gap-y-12 md:grid-cols-3 md:gap-x-6 md:gap-y-10"
         aria-busy={isPaletteLoading}
       >
         {isPaletteLoading ? paletteTypes.map((type) => (
