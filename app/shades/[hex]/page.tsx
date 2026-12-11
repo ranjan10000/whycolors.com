@@ -11,9 +11,6 @@ import {
   hexToRgb,
 } from '@/lib/color-utils';
 import ShadesClient from '@/components/shades/ShadesClient';
-import RelatedShades from '@/components/shades/RelatedShades';
-
-
 
 interface ShadesPageProps {
   params: Promise<{ hex: string }>;
@@ -171,8 +168,6 @@ export default async function ShadesPage({ params }: ShadesPageProps) {
         fullHex={fullHex}
         initialHex={cleanHex}
       />
-
-      <RelatedShades hex={cleanHex} colorName={colorName} />
     </div>
   );
 }
@@ -224,8 +219,8 @@ export async function generateMetadata({
     ].join(', ');
 
     // const title = `${fullHex} ${colorName} - 100+ Shades & Color Variations`;
-
-    const title = `Shades Of ${colorName} - ${fullHex}`;
+      const title = `Shades of ${colorName} - ${fullHex} | 100+ Variations`;
+    //const title = `Shades Of ${colorName} - ${fullHex}`;
 
     return {
       title,

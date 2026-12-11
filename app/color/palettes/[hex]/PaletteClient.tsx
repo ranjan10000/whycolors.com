@@ -23,6 +23,7 @@ import {
 import DynamicSocialShare from '@/app/DynamicSocialShare';
 import SocialShare from '@/components/color/SocialShare';
 import { isValidHex } from '@/lib/color-utils';
+import RelatedPalettes from './RelatedPalettes';
 
 interface PaletteType {
   id: string;
@@ -188,7 +189,8 @@ function hexToHsl(hexValue: string): string | null {
 }
 
 /* ------------------------------------------------------------------ */
-/* PaletteSkeleton — loading placeholder                               */
+/* PaletteSkeleton — loading placeholder (ippo color change pannum     */
+/* pothu mattum use aagum, initial render-la illa)                     */
 /* (✅ theme colors come from Tailwind "dark:" classes, not JS)        */
 /* ------------------------------------------------------------------ */
 
@@ -222,49 +224,29 @@ function PaletteSkeleton({ viewMode }: { viewMode: ViewMode }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* LazyPaletteSection — scroll pannum pothu mattum load aagum         */
+/* LazyPaletteSection — content ALWAYS server-rendered (crawlable).    */
+/* Offscreen rendering cost-ah browser-ye skip pannum                  */
+/* (content-visibility:auto). No state, no observer, no hydration risk.*/
+/* contain-intrinsic-size: mobile-la card romba uyaram (6 x 80px +     */
+/* header), desktop-la swatch row 128px + header.                      */
 /* ------------------------------------------------------------------ */
 
 function LazyPaletteSection({
   id,
   label,
-  viewMode,
   children,
 }: {
   id: string;
   label: string;
-  viewMode: ViewMode;
   children: ReactNode;
 }) {
-  const [isVisible, setIsVisible] = useState(false);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const el = sectionRef.current;
-    if (!el || isVisible) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px 0px' }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isVisible]);
-
   return (
     <section
-      ref={sectionRef}
       id={`palette-${id}`}
       aria-label={`${label} palette`}
-      className="min-w-0 scroll-mt-20"
+      className="min-w-0 scroll-mt-20 [content-visibility:auto] [contain-intrinsic-size:auto_580px] sm:[contain-intrinsic-size:auto_230px]"
     >
-      {isVisible ? children : <PaletteSkeleton viewMode={viewMode} />}
+      {children}
     </section>
   );
 }
@@ -919,7 +901,7 @@ export default function PaletteClient({
         aria-label="Base color"
       >
         <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-10">
-          <SocialShare hex={currentColor.replace('#', '').toLowerCase()} colorName={currentColorName} />
+          <SocialShare hex={currentColor.replace('#', '').toLowerCase()} colorName={currentColorName} basePath="/color/palettes/" />
         </div>
 
         <div className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between pt-10 sm:pt-0">
@@ -1042,7 +1024,7 @@ export default function PaletteClient({
 
       {/* PALETTES — mobile 1, tablet 2, desktop 3 columns */}
       <div
-        className="grid grid-cols-1 gap-y-12 md:grid-cols-2 md:gap-x-6 md:gap-y-10 xl:grid-cols-3"
+        className="grid grid-cols-1 gap-y-12 md:grid-cols-2 md:gap-x-6 md:gap-y-10"
         aria-busy={isPaletteLoading}
       >
         {isPaletteLoading ? paletteTypes.map((type) => (
@@ -1063,14 +1045,14 @@ export default function PaletteClient({
               key={type.id} // ✅ currentColor remove — sections unmount aagaadhu
               id={type.id}
               label={type.label}
-              viewMode={viewMode}
             >
               {/* Card header — ella card-kum same height */}
               <div className={`flex items-center justify-between gap-3 pb-3 mb-4 border-b ${divider}`}>
                 <div className="min-w-0">
-                  <h3 className={`text-lg leading-7 font-semibold truncate ${strongText}`} title={type.label}>
+                  {/* ✅ h2 (was h3) — h1 → h2 hierarchy */}
+                  <h2 className={`text-lg leading-7 font-semibold truncate ${strongText}`} title={type.label}>
                     {type.label}
-                  </h3>
+                  </h2>
                   <p className={`text-sm leading-5 truncate ${mutedText}`}>
                     {type.colors.length} colors{hasBase ? ', includes base' : ''}
                   </p>
@@ -1107,9 +1089,14 @@ export default function PaletteClient({
       <div className="mt-12 mb-6">
         <DynamicSocialShare
           hex={currentColor.replace('#', '').toLowerCase()}
-          colorName={currentColorName}
-          imageUrl={`https://www.whycolors.com/api/og/palette?hex=${currentColor.replace('#', '').toLowerCase()}`}
+          colorName={colorName}
+          page="palettes"
         />
+      </div>
+
+      {/* Server-rendered internal links (crawlable) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-8 pb-16">
+        <RelatedPalettes hex={currentColor.replace('#', '').toLowerCase()} colorName={colorName} />
       </div>
     </div>
   );

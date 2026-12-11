@@ -1,8 +1,18 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+  useDeferredValue,
+  memo,
+} from 'react';
+import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
 import { useColor } from '@/context/ColorContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import RelatedColors from '@/components/color/RelatedColors';
 import {
   hexToRgb,
   hexToHsl,
@@ -15,14 +25,7 @@ import {
 } from '@/lib/color-utils';
 import DynamicSocialShare from '@/app/DynamicSocialShare';
 import ColorCssExamples from '@/components/color/ColorCssExamples';
-import {
-  Copy,
-  Check,
-  Sliders,
-  Palette,
-  Layers,
-  Loader2,
-} from 'lucide-react';
+import { Copy, Check, Sliders, Palette, Layers, Pipette } from 'lucide-react';
 import ColorWheel from './ColorWheel';
 import ColorConversions from './ColorConversions';
 import ColorShades from './ColorShades';
@@ -32,7 +35,23 @@ import GradientGenerator from './GradientGenerator';
 import ColorShadesTailwind from './ColorShadesTailwind';
 import ColorDynamicFAQ from './ColorDynamicFAQ';
 import ColorChart from './ColorChart';
-import SocialShare from '@/components/color/SocialShare';
+import SocialShare from './SocialShare';
+
+/* ------------------------------------------------------------------ */
+/* Memoized heavy children                                             */
+/* Typing / copy state maarumbodhu idhellam re-render aagaadhu         */
+/* ------------------------------------------------------------------ */
+
+const WheelM = memo(ColorWheel);
+const ChartM = memo(ColorChart);
+const ConversionsM = memo(ColorConversions);
+const ShadesM = memo(ColorShades);
+const TailwindM = memo(ColorShadesTailwind);
+const HarmoniesM = memo(ColorHarmonies);
+const SimilarM = memo(SimilarColors);
+const GradientM = memo(GradientGenerator);
+const CssExamplesM = memo(ColorCssExamples);
+const FaqM = memo(ColorDynamicFAQ);
 
 interface ColorDetailProps {
   hex: string;
@@ -45,41 +64,202 @@ interface ColorDetailProps {
   contrast?: string;
 }
 
-export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
-  const { currentColor, setColor, recentColors, isLoading, setIsLoading } =
-    useColor();
-  const { isDark } = useTheme();
-  const [copied, setCopied] = useState(false);
-  const [copiedFormat, setCopiedFormat] = useState<string | null>(null);
-  const [inputValue, setInputValue] = useState(
-    `#${initialHex.toUpperCase()}`
-  );
+const COPY_TIMEOUT = 2000;
+const DEBOUNCE_DELAY = 300;
+const CONTEXT_SYNC_DELAY = 150; // context (global) update drag nirutha aprom
 
-  /* ============================================================
-   * ✅ Context ready check
-   * ============================================================ */
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+// Color name cache: oru color-kku oru thadava mattum compute
+const nameCache = new Map<string, string>();
+function cachedColorName(hex: string): string {
+  const key = hex.toLowerCase();
+  let name = nameCache.get(key);
+  if (name === undefined) {
+    name = getColorName(key) || 'Color';
+    if (nameCache.size > 2000) {
+      const firstKey = nameCache.keys().next().value;
+      if (firstKey) nameCache.delete(firstKey);
+    }
+    nameCache.set(key, name);
+  }
+  return name;
+}
+
+function normalizeInputHex(value: string): string | null {
+  const clean = value.replace('#', '').replace(/[^a-fA-F0-9]/g, '').trim();
+  if (clean.length !== 3 && clean.length !== 6) return null;
+  if (!isValidHex(clean)) return null;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  return full.toLowerCase();
+}
+
+/* ------------------------------------------------------------------ */
+/* Theme classes (CSS-driven, no JS conditionals => no theme flash)    */
+/* ------------------------------------------------------------------ */
+
+const CARD =
+  'border rounded-2xl p-4 shadow-sm bg-white/90 border-gray-200 dark:bg-[#131322]/80 dark:border-white/10';
+const H2 = 'text-lg sm:text-xl font-bold mb-4 flex items-center gap-2 text-gray-800 dark:text-white';
+// Offscreen sections paint/layout skip aagum, DOM irukkum so SEO safe
+const DEFER_PAINT = '[content-visibility:auto] [contain-intrinsic-size:auto_500px]';
+
+function Section({
+  id,
+  title,
+  icon,
+  children,
+}: {
+  id: string;
+  title: string;
+  icon?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`${CARD} ${DEFER_PAINT}`} aria-labelledby={id}>
+      <h2 id={id} className={H2}>
+        {icon && <Palette className="w-4 h-4 text-[#7c3aed]" aria-hidden="true" />}
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Skeleton: heavy sections ready aagura varaikum mela kaattum         */
+/* (real sections keela mounted-ah irukkum, so internal state pogaadhu) */
+/* ------------------------------------------------------------------ */
+
+function DetailSkeleton() {
+  const bar = 'bg-gray-200 dark:bg-white/10';
+  return (
+    <div
+      className="absolute inset-x-0 top-0 z-10 space-y-8 animate-pulse bg-gray-50 dark:bg-[#090911]"
+      aria-hidden="true"
+    >
+      {/* Chart */}
+      <div className={CARD}>
+        <div className={`h-5 w-48 rounded mb-4 ${bar}`} />
+        <div className={`h-48 rounded-xl ${bar}`} />
+      </div>
+
+      {/* Conversions */}
+      <div className={CARD}>
+        <div className={`h-5 w-44 rounded mb-4 ${bar}`} />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className={`h-14 rounded-xl ${bar}`} />
+          ))}
+        </div>
+      </div>
+
+      {/* Shades & tints */}
+      <div className={CARD}>
+        <div className={`h-5 w-40 rounded mb-4 ${bar}`} />
+        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+          {Array.from({ length: 20 }).map((_, i) => (
+            <div key={i} className={`aspect-square rounded-lg ${bar}`} />
+          ))}
+        </div>
+      </div>
+
+      {/* Harmonies */}
+      <div className={CARD}>
+        <div className={`h-5 w-36 rounded mb-4 ${bar}`} />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className={`h-24 rounded-xl ${bar}`} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Component                                                           */
+/* ------------------------------------------------------------------ */
+
+export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
+  const { currentColor, setColor, recentColors, setIsLoading } = useColor();
+  // isDark ippo child components ku mattum (ColorChart, CssExamples, FAQ)
+  const { isDark } = useTheme();
+
+  const [copiedFormat, setCopiedFormat] = useState<string | null>(null);
+  const [inputValue, setInputValue] = useState(`#${initialHex.toUpperCase()}`);
+
+  // ✅ Local live color: drag pannumbodhu hero udane update (context-ku wait illa)
+  const [liveHex, setLiveHex] = useState<string | null>(null);
+
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ctxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* ---------------- Context ready check ---------------- */
   const isContextReady = useMemo(
     () => Boolean(currentColor && /^[0-9a-f]{6}$/i.test(currentColor)),
     [currentColor]
   );
 
-  // ✅ Context ready → context (picker), not ready → initialHex (no flash)
-  const hex = isContextReady ? currentColor : initialHex;
+  // live (drag) -> context (picker) -> initialHex (no flash)
+  const hex = liveHex ?? (isContextReady ? currentColor : initialHex);
   const fullHex = `#${hex.toUpperCase()}`;
 
-  // Dynamic values
-  const colorName = useMemo(() => getColorName(hex), [hex]);
+  /* ---------------- Instant values (hero) ---------------- */
+  const colorName = useMemo(() => cachedColorName(hex), [hex]);
   const colorFamily = useMemo(() => getColorFamily(hex) || 'Color', [hex]);
-
   const rgb = useMemo(() => hexToRgb(hex), [hex]);
   const hsl = useMemo(() => hexToHsl(hex), [hex]);
   const hsv = useMemo(() => hexToHsv(hex), [hex]);
   const cmyk = useMemo(() => hexToCmyk(hex), [hex]);
   const contrastColor = useMemo(() => getContrastColor(hex), [hex]);
 
-  /* ============================================================
-   * ✅ DYNAMIC H1 + BREADCRUMB
-   * ============================================================ */
+  /* ---------------- Deferred values (heavy sections) ----------------
+   * Hero udane update aagum (delay illa). Keela irukkura sections
+   * low priority la render aagum. Ready aagura varaikum skeleton kaattum.
+   * ------------------------------------------------------------------ */
+  const deferredHex = useDeferredValue(hex);
+  const deferredName = useMemo(() => cachedColorName(deferredHex), [deferredHex]);
+  const isStale = hex !== deferredHex;
+
+  /* ---------------- applyColor ----------------
+   * 1) local liveHex udane  -> hero + wheel instant
+   * 2) context (global) aprom -> other consumers drag-la re-render aagaadhu
+   * ------------------------------------------------------------------ */
+  const applyColor = useCallback(
+    (cleanHex: string) => {
+      setLiveHex(cleanHex);
+      if (ctxTimerRef.current) clearTimeout(ctxTimerRef.current);
+      ctxTimerRef.current = setTimeout(() => {
+        ctxTimerRef.current = null;
+        setColor(cleanHex);
+      }, CONTEXT_SYNC_DELAY);
+    },
+    [setColor]
+  );
+
+  // Context external-ah maaruna (header picker / history) local override clear
+  useEffect(() => {
+    if (ctxTimerRef.current) return; // namma own update pending -> clear pannaadhey
+    setLiveHex(null);
+  }, [currentColor]);
+
+  useEffect(() => {
+    return () => {
+      if (ctxTimerRef.current) clearTimeout(ctxTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  /* ---------------- Dynamic H1 + breadcrumb + title ---------------- */
   useEffect(() => {
     if (typeof document === 'undefined') return;
 
@@ -88,98 +268,110 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
     if (h1Name) h1Name.textContent = colorName;
     if (h1Hex) h1Hex.textContent = fullHex;
 
-    const breadcrumbDot = document.getElementById('color-breadcrumb-dot');
-    const breadcrumbHex = document.getElementById('color-breadcrumb-hex');
-    if (breadcrumbDot) breadcrumbDot.style.backgroundColor = fullHex;
-    if (breadcrumbHex) breadcrumbHex.textContent = fullHex;
+    const dot = document.getElementById('color-breadcrumb-dot');
+    const crumbHex = document.getElementById('color-breadcrumb-hex');
+    if (dot) dot.style.backgroundColor = fullHex;
+    if (crumbHex) crumbHex.textContent = fullHex;
 
     document.title = `${fullHex} ${colorName} - Color Details, HEX, RGB, Shades & Gradients`;
   }, [colorName, fullHex]);
 
-  // Update input value when hex changes (e.g. picker)
+  // hex maarumbodhu input sync (picker / wheel / history)
   useEffect(() => {
     setInputValue(fullHex);
   }, [fullHex]);
 
-  // Handle color selection from ColorChart
-  const handleColorHistorySelect = useCallback(
-    (hex: string) => {
-      const cleanHex = hex.replace('#', '').toLowerCase();
-      setColor(cleanHex);
-      setInputValue(`#${cleanHex.toUpperCase()}`);
-    },
-    [setColor]
-  );
-
-  /* ============================================================
-   * ✅ SYNC URL → CONTEXT (only on URL change)
-   * ============================================================
-   * ⚠️ IMPORTANT: dependency-ல initialHex மட்டும்.
-   * currentColor-ஐ சேர்க்கக்கூடாது — picker change-ஐ reset பண்ணும்.
-   * ============================================================ */
+  /* ---------------- URL -> context sync (initialHex maarumbodhu mattum) ----------------
+   * currentColor deps la serkka koodaadhu, picker change reset aagidum.
+   * Already same color na skip (extra re-render + loading toggle illa).
+   * ------------------------------------------------------------------ */
   useEffect(() => {
     if (!initialHex) return;
+    const clean = initialHex.replace('#', '').toLowerCase();
+    if (!/^[0-9a-f]{6}$/.test(clean)) return;
 
-    const cleanHex = initialHex.replace('#', '').toLowerCase();
-    if (!/^[0-9a-f]{6}$/i.test(cleanHex)) return;
+    // URL maarunaa local override + pending sync clear
+    if (ctxTimerRef.current) {
+      clearTimeout(ctxTimerRef.current);
+      ctxTimerRef.current = null;
+    }
+    setLiveHex(null);
+
+    if (currentColor === clean) return;
 
     setIsLoading(true);
     requestAnimationFrame(() => {
-      setColor(cleanHex);
-      setInputValue(`#${cleanHex.toUpperCase()}`);
+      setColor(clean);
+      setInputValue(`#${clean.toUpperCase()}`);
       setTimeout(() => setIsLoading(false), 100);
     });
-
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialHex]); // ✅ Only initialHex — picker changes preserved
+  }, [initialHex]);
 
-  const handleCopy = async (text: string, format: string = 'hex') => {
+  /* ---------------- Debounced text input ---------------- */
+  useEffect(() => {
+    const normalized = normalizeInputHex(inputValue);
+    if (!normalized || normalized === hex.toLowerCase()) return;
+    const timer = setTimeout(() => applyColor(normalized), DEBOUNCE_DELAY);
+    return () => clearTimeout(timer);
+  }, [inputValue, hex, applyColor]);
+
+  const handleInputChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    const cleaned = e.target.value.replace(/[^#a-fA-F0-9]/g, '');
+    const value = cleaned.startsWith('#')
+      ? `#${cleaned.slice(1).replace(/#/g, '').slice(0, 6)}`
+      : cleaned.replace(/#/g, '').slice(0, 6);
+    setInputValue(value);
+  }, []);
+
+  const handleInputKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const normalized = normalizeInputHex(inputValue);
+      if (normalized) applyColor(normalized);
+    },
+    [inputValue, applyColor]
+  );
+
+  const handlePickerChange = useCallback(
+    (e: ChangeEvent<HTMLInputElement>) => {
+      const clean = e.target.value.replace('#', '').toLowerCase();
+      if (!isValidHex(clean)) return;
+      setInputValue(`#${clean.toUpperCase()}`);
+      applyColor(clean);
+    },
+    [applyColor]
+  );
+
+  const handleColorWheelChange = useCallback(
+    (newHex: string) => {
+      const clean = newHex.replace('#', '').toLowerCase();
+      if (isValidHex(clean)) applyColor(clean);
+    },
+    [applyColor]
+  );
+
+  const handleColorHistorySelect = useCallback(
+    (selected: string) => {
+      const clean = selected.replace('#', '').toLowerCase();
+      setInputValue(`#${clean.toUpperCase()}`);
+      applyColor(clean);
+    },
+    [applyColor]
+  );
+
+  const handleCopy = useCallback(async (text: string, format: string = 'hex') => {
     if (!text || text === '—') return;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedFormat(format);
-      setCopied(true);
-      setTimeout(() => {
-        setCopied(false);
-        setCopiedFormat(null);
-      }, 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedFormat(null), COPY_TIMEOUT);
     } catch (err) {
       console.error('Failed to copy:', err);
     }
-  };
-
-  const handleColorChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setInputValue(value);
-
-    const cleanHex = value.replace('#', '').replace(/[^a-fA-F0-9]/g, '');
-
-    if (cleanHex.length === 6 && isValidHex(cleanHex)) {
-      setColor(cleanHex.toLowerCase());
-    } else if (cleanHex.length === 3 && /^[a-fA-F0-9]{3}$/i.test(cleanHex)) {
-      const expanded = cleanHex
-        .split('')
-        .map((c) => c + c)
-        .join('');
-      setColor(expanded.toLowerCase());
-    }
-  };
-
-  const handlePickerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newHex = e.target.value.replace('#', '').toLowerCase();
-    if (isValidHex(newHex)) {
-      setColor(newHex);
-      setInputValue(`#${newHex.toUpperCase()}`);
-    }
-  };
-
-  const handleColorWheelChange = (newHex: string) => {
-    const cleanHex = newHex.replace('#', '').toLowerCase();
-    if (isValidHex(cleanHex)) {
-      setColor(cleanHex);
-      setInputValue(`#${cleanHex.toUpperCase()}`);
-    }
-  };
+  }, []);
 
   const formatData = [
     { label: 'RGB', value: rgb, format: 'rgb' },
@@ -188,73 +380,57 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
     { label: 'CMYK', value: cmyk, format: 'cmyk' },
   ];
 
+  const openPicker = () => document.getElementById('color-picker')?.click();
+
   return (
-    <div
-      className={`min-h-screen p-4 sm:p-6 md:p-10 selection:bg-[#7c3aed]/20 ${
-        isDark ? 'bg-[#090911] text-gray-100' : 'bg-gray-50 text-gray-800'
-      }`}
-    >
+    <div className="min-h-screen p-4 sm:p-6 md:p-10 selection:bg-[#7c3aed]/20 bg-gray-50 text-gray-800 dark:bg-[#090911] dark:text-gray-100">
       <div className="max-w-7xl mx-auto space-y-8">
-        {/* Hero Banner Header */}
-        <header
-          className={`relative overflow-hidden backdrop-blur-xl border rounded-2xl p-3 sm:p-8 shadow-lg transition-all duration-300 ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10 shadow-2xl'
-              : 'bg-white/90 border-gray-200 shadow-lg'
-          }`}
-        >
+        {/* ================= HERO (instant) ================= */}
+        <header className="relative overflow-hidden backdrop-blur-xl border rounded-2xl p-3 sm:p-8 shadow-lg bg-white/90 border-gray-200 dark:bg-[#131322]/80 dark:border-white/10">
+          {/* ✅ Glow: blur filter illa, radial-gradient (repaint cheap) */}
           <div
-            className="absolute -top-24 -left-24 w-72 h-72 rounded-full blur-[100px] opacity-10 pointer-events-none transition-all duration-700"
-            style={{ backgroundColor: fullHex }}
+            className="absolute -top-24 -left-24 w-72 h-72 rounded-full opacity-20 pointer-events-none"
+            style={{
+              background: `radial-gradient(circle, ${fullHex} 0%, transparent 70%)`,
+            }}
             aria-hidden="true"
           />
-           <div className="relative z-10 flex justify-end mb-4">
-    <SocialShare
-      hex={hex}
-      colorName={colorName}
-    />
-  </div>
+
+          <div className="relative z-10 flex justify-end mb-4">
+            <SocialShare hex={deferredHex ?? hex} colorName={deferredName} basePath="/color/" />
+          </div>
 
           <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center gap-8 justify-between">
             <div className="flex flex-col sm:flex-row items-center gap-6 w-full lg:w-auto">
               <div className="relative group flex-shrink-0">
                 <div
-                  className={`w-28 h-28 sm:w-32 sm:h-32 rounded-2xl border shadow-lg cursor-pointer transition-all duration-300 group-hover:scale-105 group-hover:rotate-1 ${
-                    isDark
-                      ? 'border-white/20 shadow-2xl'
-                      : 'border-gray-200 shadow-lg'
-                  }`}
+                  className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl border cursor-pointer transition-transform duration-300 group-hover:scale-105 group-hover:rotate-1 border-gray-200 dark:border-white/20"
                   style={{
                     backgroundColor: fullHex,
-                    boxShadow: isDark
-                      ? `0 12px 40px -8px ${fullHex}60, inset 0 1px 1px rgba(255,255,255,0.1)`
-                      : `0 12px 40px -8px ${fullHex}40, inset 0 1px 1px rgba(255,255,255,0.5)`,
+                    boxShadow: `0 12px 40px -8px ${fullHex}55`,
                   }}
-                  onClick={() =>
-                    document.getElementById('color-picker')?.click()
-                  }
+                  onClick={openPicker}
                   role="button"
                   tabIndex={0}
                   aria-label="Click to pick a color"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      document.getElementById('color-picker')?.click();
+                      openPicker();
                     }
                   }}
                 />
+
+                {/* Pipette badge: idhu color picker-nu theriya */}
                 <div
-                  className={`absolute -bottom-2 right-2 rounded-md px-2 py-0.5 shadow-sm ${
-                    isDark
-                      ? 'bg-[#0a0a14] border-white/15'
-                      : 'bg-white border-gray-200'
-                  } border`}
+                  className="absolute -top-3 -right-3 z-20 pointer-events-none flex h-9 w-9 items-center justify-center rounded-full shadow-lg border bg-white text-[#7c3aed] border-gray-200 dark:bg-[#0a0a14] dark:text-white dark:border-white/20"
+                  aria-hidden="true"
                 >
-                  <span
-                    className={`text-[10px] font-mono tracking-wider ${
-                      isDark ? 'text-gray-300' : 'text-gray-600'
-                    }`}
-                  >
+                  <Pipette className="w-4 h-4" />
+                </div>
+
+                <div className="absolute -bottom-2 right-2 rounded-md px-2 py-0.5 shadow-sm border bg-white border-gray-200 dark:bg-[#0a0a14] dark:border-white/15">
+                  <span className="text-[10px] font-mono tracking-wider text-gray-600 dark:text-gray-300">
                     #{hex}
                   </span>
                 </div>
@@ -274,14 +450,17 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
                     <label htmlFor="color-hex-input" className="sr-only">
                       Enter HEX color code
                     </label>
+                    {/* transition-all remove pannitten: bg color drag la smooth lag aagum */}
                     <input
                       id="color-hex-input"
                       type="text"
                       value={inputValue}
-                      onChange={handleColorChange}
-                      className={`text-2xl sm:text-4xl font-extrabold rounded-xl px-4 py-1.5 w-44 sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] font-mono transition-all shadow-inner border ${
-                        isDark ? 'border-white/20' : 'border-gray-200'
-                      }`}
+                      onChange={handleInputChange}
+                      onKeyDown={handleInputKeyDown}
+                      maxLength={7}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="text-2xl sm:text-4xl font-extrabold rounded-xl px-4 py-1.5 w-44 sm:w-52 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] font-mono shadow-inner border border-gray-200 dark:border-white/20"
                       style={{
                         color: contrastColor,
                         backgroundColor: fullHex,
@@ -290,24 +469,14 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
                       aria-label="HEX color code input"
                     />
                     <button
+                      type="button"
                       onClick={() => handleCopy(fullHex, 'hex')}
-                      className={`ml-2.5 p-2.5 border rounded-xl transition-all active:scale-95 shadow-md ${
-                        isDark
-                          ? 'bg-white/10 hover:bg-white/20 border-white/10 text-white/90'
-                          : 'bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700'
-                      }`}
-                      aria-label={
-                        copied && copiedFormat === 'hex'
-                          ? 'Copied!'
-                          : 'Copy HEX Code'
-                      }
+                      className="ml-2.5 p-2.5 border rounded-xl active:scale-95 shadow-md bg-gray-100 hover:bg-gray-200 border-gray-200 text-gray-700 dark:bg-white/10 dark:hover:bg-white/20 dark:border-white/10 dark:text-white/90"
+                      aria-label={copiedFormat === 'hex' ? 'Copied!' : 'Copy HEX Code'}
                       title="Copy HEX Code"
                     >
-                      {copied && copiedFormat === 'hex' ? (
-                        <Check
-                          className="w-5 h-5 text-emerald-400"
-                          aria-hidden="true"
-                        />
+                      {copiedFormat === 'hex' ? (
+                        <Check className="w-5 h-5 text-emerald-400" aria-hidden="true" />
                       ) : (
                         <Copy className="w-5 h-5" aria-hidden="true" />
                       )}
@@ -316,20 +485,14 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
                 </div>
 
                 <div className="flex items-center justify-center sm:justify-start gap-2.5 flex-wrap">
-                  <span
-                    className={`px-3.5 py-1 border rounded-full text-xs font-semibold tracking-wide backdrop-blur-md ${
-                      isDark
-                        ? 'bg-white/10 border-white/10 text-gray-200'
-                        : 'bg-gray-100 border-gray-200 text-gray-700'
-                    }`}
-                  >
+                  <span className="px-3.5 py-1 border rounded-full text-xs font-semibold tracking-wide bg-gray-100 border-gray-200 text-gray-700 dark:bg-white/10 dark:border-white/10 dark:text-gray-200">
                     {colorFamily} Family
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Color Format Data */}
+            {/* Color format values */}
             <div
               className="grid grid-cols-1 sm:grid-cols-4 lg:grid-cols-2 gap-3 w-full lg:w-auto min-w-[280px]"
               role="group"
@@ -338,17 +501,9 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
               {formatData.map((item) => (
                 <div
                   key={item.label}
-                  onClick={() =>
-                    item.value && handleCopy(item.value, item.format)
-                  }
-                  className={`group border rounded-xl p-3 transition-all ${
-                    isDark
-                      ? 'bg-white/[0.03] hover:bg-white/[0.08] border-white/10 hover:border-white/30'
-                      : 'bg-gray-50 hover:bg-gray-100 border-gray-200 hover:border-[#7c3aed]/30'
-                  } ${
-                    item.value
-                      ? 'cursor-pointer'
-                      : 'opacity-50 cursor-not-allowed'
+                  onClick={() => item.value && handleCopy(item.value, item.format)}
+                  className={`group border rounded-xl p-3 transition-colors bg-gray-50 hover:bg-gray-100 border-gray-200 hover:border-[#7c3aed]/30 dark:bg-white/[0.03] dark:hover:bg-white/[0.08] dark:border-white/10 dark:hover:border-white/30 ${
+                    item.value ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
                   }`}
                   role="button"
                   tabIndex={item.value ? 0 : -1}
@@ -365,36 +520,20 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
                   }}
                 >
                   <div className="flex justify-between items-center mb-1">
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-widest ${
-                        isDark ? 'text-gray-200' : 'text-gray-700'
-                      }`}
-                    >
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-gray-700 dark:text-gray-200">
                       {item.label}
                     </span>
-                    {item.value && (
-                      <div className="flex items-center gap-1">
-                        {copied && copiedFormat === item.format ? (
-                          <Check
-                            className="w-3 h-3 text-emerald-400"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Copy
-                            className={`w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity ${
-                              isDark ? 'text-gray-500' : 'text-gray-400'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                    )}
+                    {item.value &&
+                      (copiedFormat === item.format ? (
+                        <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                      ) : (
+                        <Copy
+                          className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 dark:text-gray-500"
+                          aria-hidden="true"
+                        />
+                      ))}
                   </div>
-                  <p
-                    className={`font-mono text-xs sm:text-sm font-medium truncate ${
-                      isDark ? 'text-white' : 'text-gray-800'
-                    }`}
-                  >
+                  <p className="font-mono text-xs sm:text-sm font-medium truncate text-gray-800 dark:text-white">
                     {item.value || '—'}
                   </p>
                 </div>
@@ -403,46 +542,26 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
           </div>
         </header>
 
-
-        {/* Recent Color History */}
+        {/* ================= RECENT COLORS ================= */}
         {recentColors.length > 0 && (
           <section
-            className={`border rounded-2xl p-4 sm:p-5 shadow-sm ${
-              isDark
-                ? 'bg-[#131322]/60 border-white/10'
-                : 'bg-white/90 border-gray-200'
-            }`}
+            className="border rounded-2xl p-4 sm:p-5 shadow-sm bg-white/90 border-gray-200 dark:bg-[#131322]/60 dark:border-white/10"
             aria-label="Recent color history"
           >
-            <h3
-              className={`text-xs font-semibold uppercase tracking-wider mb-3 flex items-center gap-2 ${
-                isDark ? 'text-gray-300' : 'text-gray-700'
-              }`}
-            >
-              <Layers
-                className="w-3.5 h-3.5 text-[#7c3aed]"
-                aria-hidden="true"
-              />
+            <h3 className="text-xs font-semibold uppercase tracking-wider mb-3 flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <Layers className="w-3.5 h-3.5 text-[#7c3aed]" aria-hidden="true" />
               Palette History
             </h3>
             <div className="flex gap-2.5 flex-wrap" role="list">
               {recentColors.map((color, index) => (
                 <button
                   key={`${color}-${index}`}
-                  onClick={() => {
-                    setColor(color);
-                    setInputValue(`#${color.toUpperCase()}`);
-                  }}
-                  className={`relative w-10 h-10 rounded-xl border transition-all duration-200 hover:scale-110 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] ${
+                  type="button"
+                  onClick={() => handleColorHistorySelect(color)}
+                  className={`relative w-10 h-10 rounded-xl border transition-transform duration-200 hover:scale-110 active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#7c3aed] ${
                     color === hex
-                      ? `border-[#7c3aed] ring-2 ring-[#7c3aed] ring-offset-2 shadow-lg scale-105 ${
-                          isDark
-                            ? 'ring-offset-[#090911]'
-                            : 'ring-offset-white'
-                        }`
-                      : isDark
-                      ? 'border-white/10 hover:border-white/40'
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-[#7c3aed] ring-2 ring-[#7c3aed] ring-offset-2 shadow-lg scale-105 ring-offset-white dark:ring-offset-[#090911]'
+                      : 'border-gray-200 hover:border-gray-300 dark:border-white/10 dark:hover:border-white/40'
                   }`}
                   style={{ backgroundColor: `#${color}` }}
                   aria-label={`Color ${color.toUpperCase()}`}
@@ -455,27 +574,15 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
           </section>
         )}
 
-        {/* Interactive Color Wheel */}
+        {/* ================= COLOR WHEEL (live hex, interactive) ================= */}
         <section
-          className={`border rounded-2xl p-2 shadow-sm ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
+          className="border rounded-2xl p-2 shadow-sm bg-white/90 border-gray-200 dark:bg-[#131322]/80 dark:border-white/10"
           aria-labelledby="color-wheel-title"
         >
-          <div
-            className={`flex items-center justify-between mb-6 pb-4 border-b ${
-              isDark ? 'border-white/10' : 'border-gray-200'
-            }`}
-          >
+          <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-200 dark:border-white/10">
             <div className="flex items-center gap-2.5">
               <div
-                className={`p-2 border rounded-lg ${
-                  isDark
-                    ? 'bg-[#8b5cf6]/20 border-[#8b5cf6]/30 text-[#a78bfa]'
-                    : 'bg-[#7c3aed]/10 border-[#7c3aed]/20 text-[#7c3aed]'
-                }`}
+                className="p-2 border rounded-lg bg-[#7c3aed]/10 border-[#7c3aed]/20 text-[#7c3aed] dark:bg-[#8b5cf6]/20 dark:border-[#8b5cf6]/30 dark:text-[#a78bfa]"
                 aria-hidden="true"
               >
                 <Sliders className="w-5 h-5" />
@@ -483,191 +590,72 @@ export default function ColorDetail({ hex: initialHex }: ColorDetailProps) {
               <div>
                 <h2
                   id="color-wheel-title"
-                  className={`text-lg sm:text-xl font-bold ${
-                    isDark ? 'text-white' : 'text-gray-800'
-                  }`}
+                  className="text-lg sm:text-xl font-bold text-gray-800 dark:text-white"
                 >
                   Interactive Color Wheel
                 </h2>
-                <p
-                  className={`text-xs ${
-                    isDark ? 'text-gray-400' : 'text-gray-500'
-                  }`}
-                >
+                <p className="text-xs text-gray-500 dark:text-gray-400">
                   Explore hues, lightness, and color harmonies in real-time
                 </p>
               </div>
             </div>
-            <span
-              className={`hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-medium ${
-                isDark
-                  ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
-                  : 'text-emerald-600 bg-emerald-50 border-emerald-200'
-              } border`}
-            >
-              <span
-                className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"
-                aria-hidden="true"
-              />
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-medium border text-emerald-600 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-500/10 dark:border-emerald-500/20">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" aria-hidden="true" />
               Synchronized
             </span>
           </div>
-          <ColorWheel hex={hex} onColorChange={handleColorWheelChange} />
+          <WheelM hex={hex} onColorChange={handleColorWheelChange} />
         </section>
 
-        {/* ColorChart */}
-        <ColorChart
-          currentHex={hex}
-          isDark={isDark}
-          onColorSelect={handleColorHistorySelect}
-        />
+        {/* ================= HEAVY SECTIONS (deferred hex) =================
+         * Real sections always mounted (state + SEO safe).
+         * Stale-ah irukkum pothu skeleton mela overlay aagum, height clip.
+         * ================================================================ */}
+        <div
+          className={`relative space-y-8 ${isStale ? 'max-h-[1100px] overflow-hidden' : ''}`}
+          aria-busy={isStale}
+        >
+          {isStale && <DetailSkeleton />}
 
-        {/* Detailed Modular Sections */}
-        <div className="grid grid-cols-1 lg:grid-cols-1 gap-8">
-          <section
-            className={`border rounded-2xl p-4 shadow-sm ${
-              isDark
-                ? 'bg-[#131322]/80 border-white/10'
-                : 'bg-white/90 border-gray-200'
-            }`}
-            aria-labelledby="conversions-title"
-          >
-            <h2
-              id="conversions-title"
-              className={`text-lg font-bold mb-4 flex items-center gap-2 ${
-                isDark ? 'text-white' : 'text-gray-800'
-              }`}
-            >
-              <Palette
-                className="w-4 h-4 text-[#7c3aed]"
-                aria-hidden="true"
-              />
-              Color Conversions
-            </h2>
-            <ColorConversions hex={hex} />
-          </section>
+          <ChartM currentHex={deferredHex} isDark={isDark} onColorSelect={handleColorHistorySelect} />
 
-          <section
-            className={`border rounded-2xl p-4 shadow-sm ${
-              isDark
-                ? 'bg-[#131322]/80 border-white/10'
-                : 'bg-white/90 border-gray-200'
-            }`}
-            aria-labelledby="shades-title"
-          >
-            <h2
-              id="shades-title"
-              className={`text-lg font-bold mb-4 flex items-center gap-2 ${
-                isDark ? 'text-white' : 'text-gray-800'
-              }`}
-            >
-              <Palette
-                className="w-4 h-4 text-[#7c3aed]"
-                aria-hidden="true"
-              />
-              Shades & Tints
-            </h2>
-            <ColorShades hex={hex} />
-          </section>
+          <Section id="conversions-title" title="Color Conversions" icon>
+            <ConversionsM hex={deferredHex} />
+          </Section>
+
+          <Section id="shades-title" title="Shades & Tints" icon>
+            <ShadesM hex={deferredHex} />
+          </Section>
+
+          <Section id="tailwind-title" title="Tailwind Color Shades" icon>
+            <TailwindM hex={deferredHex} />
+          </Section>
+
+          <Section id="harmonies-title" title="Color Harmonies">
+            <HarmoniesM hex={deferredHex} />
+          </Section>
+
+          <Section id="similar-title" title="Similar Colors">
+            <SimilarM hex={deferredHex} />
+          </Section>
+
+          <Section id="gradient-title" title="Gradient Generator">
+            <GradientM hex={deferredHex} />
+          </Section>
+
+          <div className={DEFER_PAINT}>
+            <CssExamplesM hex={deferredHex} isDark={isDark} />
+          </div>
+
+          <div className={DEFER_PAINT}>
+            <FaqM hex={deferredHex} colorName={deferredName} isDark={isDark} />
+          </div>
         </div>
 
-        <section
-          className={`border rounded-2xl p-4 shadow-sm ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
-          aria-labelledby="tailwind-title"
-        >
-          <h2
-            id="tailwind-title"
-            className={`text-lg font-bold mb-4 flex items-center gap-2 ${
-              isDark ? 'text-white' : 'text-gray-800'
-            }`}
-          >
-            <Palette
-              className="w-4 h-4 text-[#7c3aed]"
-              aria-hidden="true"
-            />
-            Tailwind Color Shades
-          </h2>
-          <ColorShadesTailwind hex={hex} />
-        </section>
-
-        <section
-          className={`border rounded-2xl p-4 shadow-sm ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
-          aria-labelledby="harmonies-title"
-        >
-          <h2
-            id="harmonies-title"
-            className={`text-lg sm:text-xl font-bold mb-4 ${
-              isDark ? 'text-white' : 'text-gray-800'
-            }`}
-          >
-            Color Harmonies
-          </h2>
-          <ColorHarmonies hex={hex} />
-        </section>
-
-        <section
-          className={`border rounded-2xl p-4 shadow-sm ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
-          aria-labelledby="similar-title"
-        >
-          <h2
-            id="similar-title"
-            className={`text-lg sm:text-xl font-bold mb-4 ${
-              isDark ? 'text-white' : 'text-gray-800'
-            }`}
-          >
-            Similar Colors
-          </h2>
-          <SimilarColors hex={hex} />
-        </section>
-
-        <section
-          className={`border rounded-2xl p-4 shadow-sm ${
-            isDark
-              ? 'bg-[#131322]/80 border-white/10'
-              : 'bg-white/90 border-gray-200'
-          }`}
-          aria-labelledby="gradient-title"
-        >
-          <h2
-            id="gradient-title"
-            className={`text-lg sm:text-xl font-bold mb-4 ${
-              isDark ? 'text-white' : 'text-gray-800'
-            }`}
-          >
-            Gradient Generator
-          </h2>
-          <GradientGenerator hex={hex} />
-        </section>
-
-{/* HTML + CSS Examples */}
-        <ColorCssExamples hex={hex} isDark={isDark} />
-
-
-        <ColorDynamicFAQ
-          hex={hex}
-          colorName={colorName}
-          isDark={isDark}
-        />
-            <div className="my-6">
-  <DynamicSocialShare
-  hex={hex}                              // ✅ Already clean
-  colorName={colorName}
-  url={`https://www.whycolors.com/color/${hex}`}   // ✅ Use hex
-  imageUrl={`https://www.whycolors.com/api/og/color?hex=${hex}`}  // ✅
-/>
-            </div>
+        <div className="my-6">
+          <DynamicSocialShare hex={deferredHex} colorName={deferredName} page="color" />
+        </div>
+        <RelatedColors hex={deferredHex} colorName={deferredName} />
       </div>
     </div>
   );

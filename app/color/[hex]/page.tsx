@@ -16,8 +16,6 @@ import {
   getContrastColor,
 } from '@/lib/color-utils';
 import ColorDetail from '@/components/color/ColorDetail';
-import SocialShare from '@/components/color/SocialShare';
-import RelatedColors from '@/components/color/RelatedColors';
 
 interface ColorPageProps {
   params: Promise<{
@@ -187,8 +185,6 @@ export default async function ColorPage({ params }: ColorPageProps) {
         cmyk={cmyk}
         contrast={contrast}
       />
-      <RelatedColors hex={cleanHex} colorName={colorName} />
-      
     </div>
   );
 }
